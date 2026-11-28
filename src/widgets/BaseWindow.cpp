@@ -27,6 +27,10 @@
 
 #include <functional>
 
+#ifdef Q_OS_MACOS
+#    include "util/MacOsHelpers.h"
+#endif
+
 #ifdef USEWINSDK
 #    include <dwmapi.h>
 #    include <shellapi.h>
@@ -99,8 +103,14 @@ std::optional<UINT> hiddenTaskbarEdge(LPRECT rcMon = nullptr)
         return std::nullopt;
     }
 
-    APPBARDATA state = {sizeof(state), taskbar};
-    APPBARDATA pos = {sizeof(pos), taskbar};
+    APPBARDATA state{
+        .cbSize = sizeof(state),
+        .hWnd = taskbar,
+    };
+    APPBARDATA pos{
+        .cbSize = sizeof(pos),
+        .hWnd = taskbar,
+    };
 
     auto appBarState =
         static_cast<LRESULT>(SHAppBarMessage(ABM_GETSTATE, &state));
@@ -261,13 +271,6 @@ BaseWindow::BaseWindow(FlagsEnum<Flags> _flags, QWidget *parent)
 
     this->resize(300, 150);
 
-#ifdef USEWINSDK
-    this->useNextBounds_.setSingleShot(true);
-    QObject::connect(&this->useNextBounds_, &QTimer::timeout, this, [this]() {
-        this->currentBounds_ = this->geometry();
-    });
-#endif
-
     this->themeChangedEvent();
 
     if (this->flags_.has(UseSettingsStylesheet))
@@ -306,7 +309,7 @@ QRect BaseWindow::getBounds() const
 #ifdef USEWINSDK
     return this->currentBounds_;
 #else
-    return this->geometry();
+    return this->normalGeometry();
 #endif
 }
 
@@ -430,12 +433,18 @@ void BaseWindow::setTopMost(bool topMost)
         this->tryApplyTopMost();
     }
 #else
-    auto isVisible = this->isVisible();
-    this->setWindowFlag(Qt::WindowStaysOnTopHint, topMost);
-    if (isVisible)
+    auto flags = this->windowFlags();
+    flags.setFlag(Qt::WindowStaysOnTopHint, topMost);
+    this->overrideWindowFlags(flags);
+
+    if (auto *window = this->windowHandle())
     {
-        this->show();
+        window->setFlag(Qt::WindowStaysOnTopHint, topMost);
     }
+#endif
+
+#ifdef Q_OS_MACOS
+    this->setMacOSWindowManagedIfTopMost(topMost);
 #endif
 
     this->topMostChanged(this->isTopMost_);
@@ -462,6 +471,20 @@ void BaseWindow::tryApplyTopMost()
 
     ::SetWindowPos(*hwnd, this->isTopMost_ ? HWND_TOPMOST : HWND_NOTOPMOST, 0,
                    0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+#endif
+
+#ifdef Q_OS_MACOS
+void BaseWindow::setMacOSWindowManagedIfTopMost(bool topMost)
+{
+    // If a window is elevated to the top, it will stop showing up in
+    // things like Mission Control. This manually tells macOS that
+    // we want this window to still be managed.
+
+    if (topMost)
+    {
+        setMacOSWindowManaged(*this);
+    }
 }
 #endif
 
@@ -780,6 +803,7 @@ void BaseWindow::resizeEvent(QResizeEvent *)
 #ifdef USEWINSDK
     this->calcButtonsSizes();
     this->updateRealSize();
+    this->updateCurrentBounds();
 #endif
 }
 
@@ -793,6 +817,10 @@ void BaseWindow::moveEvent(QMoveEvent *event)
     }
 #endif
 
+#ifdef USEWINSDK
+    this->updateCurrentBounds();
+#endif
+
     BaseWidget::moveEvent(event);
 }
 
@@ -803,6 +831,10 @@ void BaseWindow::closeEvent(QCloseEvent *)
 
 void BaseWindow::showEvent(QShowEvent *)
 {
+#ifdef Q_OS_MACOS
+    this->setMacOSWindowManagedIfTopMost(this->isTopMost());
+#endif
+
 #ifdef Q_OS_WIN
     if (this->flags_.has(BoundsCheckOnShow))
     {
@@ -846,11 +878,6 @@ bool BaseWindow::nativeEvent(const QByteArray &eventType, void *message,
 
         case WM_SIZE:
             returnValue = this->handleSIZE(msg);
-            break;
-
-        case WM_MOVE:
-            returnValue = this->handleMOVE(msg);
-            *result = 0;
             break;
 
         case WM_NCHITTEST:
@@ -1126,7 +1153,7 @@ bool BaseWindow::handleSHOWWINDOW(MSG *msg)
         if (this->hasCustomWindowFrame())
         {
             // disable OS window border
-            const MARGINS margins = {-1};
+            const MARGINS margins{.cxLeftWidth = -1};
             DwmExtendFrameIntoClientArea(msg->hwnd, &margins);
         }
 
@@ -1213,18 +1240,6 @@ bool BaseWindow::handleSIZE(MSG *msg)
         }
         else if (this->hasCustomWindowFrame())
         {
-            this->isNotMinimizedOrMaximized_ = msg->wParam == SIZE_RESTORED;
-
-            if (this->isNotMinimizedOrMaximized_)
-            {
-                // Wait for WM_SIZE to be processed by Qt and update the current
-                // bounds afterwards.
-                postToThread([this] {
-                    this->currentBounds_ = this->geometry();
-                });
-            }
-            this->useNextBounds_.stop();
-
             if (msg->wParam == SIZE_MINIMIZED && this->ui_.titlebarButtons)
             {
                 // Windows doesn't send a WM_NCMOUSELEAVE event when clicking
@@ -1243,19 +1258,6 @@ bool BaseWindow::handleSIZE(MSG *msg)
 #else
     return false;
 #endif
-}
-
-bool BaseWindow::handleMOVE(MSG *msg)
-{
-#ifdef USEWINSDK
-    if (this->isNotMinimizedOrMaximized_)
-    {
-        // Wait for WM_SIZE (in case the window was maximized, we don't want to
-        // save the bounds but keep the old ones)
-        this->useNextBounds_.start(10);
-    }
-#endif
-    return false;
 }
 
 bool BaseWindow::handleNCHITTEST(MSG *msg, qintptr *result)
@@ -1449,6 +1451,16 @@ bool BaseWindow::handleNCHITTEST(MSG *msg, qintptr *result)
 }
 
 #ifdef USEWINSDK
+void BaseWindow::updateCurrentBounds()
+{
+    // Qt reports a native maximize after the resize, so ask Windows.
+    auto hwnd = this->safeHWND();
+    if (hwnd && !::IsIconic(*hwnd) && !::IsZoomed(*hwnd))
+    {
+        this->currentBounds_ = this->geometry();
+    }
+}
+
 std::optional<HWND> BaseWindow::safeHWND() const
 {
     if (!this->testAttribute(Qt::WA_WState_Created))
