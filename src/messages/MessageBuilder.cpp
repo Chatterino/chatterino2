@@ -2003,10 +2003,10 @@ void MessageBuilder::addTwitchEmote(const EmotePtr &emote, bool trailingSpace,
         this->emplace<LinebreakElement>(MessageElementFlag::Emote);
     }
 
-    auto *element = this->emplace<EmoteElement>(
-        emote, MessageElementFlag::Emote, this->textColor_);
-    element->setTrailingSpace(trailingSpace);
-    element->setGigantified(gigantified);
+    this->emplace<EmoteElement>(emote, MessageElementFlag::Emote,
+                                this->textColor_)
+        ->setGigantified(gigantified)
+        ->setTrailingSpace(trailingSpace);
 }
 
 void MessageBuilder::addTextOrEmote(TextState &state, QString string)
