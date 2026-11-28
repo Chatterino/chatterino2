@@ -38,8 +38,6 @@ using namespace literals;
 
 namespace {
 
-constexpr float GIGANTIFIED_EMOTE_SCALE = 4.F;
-
 // Computes the bounding box for the given vector of images
 QSizeF getBoundingBoxSize(const std::vector<ImagePtr> &images)
 {
@@ -255,9 +253,10 @@ EmotePtr EmoteElement::getEmote() const
     return this->emote_;
 }
 
-void EmoteElement::setGigantified(bool gigantified)
+EmoteElement *EmoteElement::setGigantified(bool gigantified)
 {
     this->gigantified_ = gigantified;
+    return this;
 }
 
 void EmoteElement::addToContainer(MessageLayoutContainer &container,
@@ -270,9 +269,11 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
 
     if (ctx.flags.has(MessageElementFlag::EmoteImage))
     {
+        const auto gigantifiedScale =
+            this->gigantified_ ? getSettings()->gigantifiedEmoteScale.getValue()
+                               : 1.F;
         auto image = this->emote_->images.getImageOrLoaded(
-            container.getImageScale() *
-            (this->gigantified_ ? GIGANTIFIED_EMOTE_SCALE : 1.F));
+            container.getImageScale() * gigantifiedScale);
 
         if (image->isEmpty())
         {
@@ -286,7 +287,7 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
 
             if (this->gigantified_)
             {
-                size *= GIGANTIFIED_EMOTE_SCALE;
+                size *= gigantifiedScale;
                 if (size.width() > container.remainingWidth())
                 {
                     size *= container.remainingWidth() / size.width();

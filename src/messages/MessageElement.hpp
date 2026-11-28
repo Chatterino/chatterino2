@@ -538,7 +538,7 @@ public:
                         const MessageLayoutContext &ctx) override;
     EmotePtr getEmote() const;
 
-    void setGigantified(bool gigantified);
+    EmoteElement *setGigantified(bool gigantified);
 
     QJsonObject toJson() const override;
     std::string_view type() const override;
