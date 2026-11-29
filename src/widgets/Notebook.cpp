@@ -10,7 +10,6 @@
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/hotkeys/HotkeyCategory.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
-#include "singletons/Resources.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/StreamerMode.hpp"
 #include "singletons/Theme.hpp"
@@ -77,10 +76,6 @@ Notebook::Notebook(QWidget *parent)
         });
 
     this->lockNotebookLayoutAction_ = new QAction("Lock Tab Layout", this);
-
-    // Load lock notebook layout state from settings
-    this->setLockNotebookLayout(getSettings()->lockNotebookLayout.getValue());
-
     this->lockNotebookLayoutAction_->setCheckable(true);
     this->lockNotebookLayoutAction_->setChecked(this->lockNotebookLayout_);
 
@@ -714,12 +709,6 @@ void Notebook::setShowTabs(bool value)
     this->performLayout();
 
     this->updateTabVisibility();
-
-    // show a popup upon hiding tabs
-    if (!value && getSettings()->informOnTabVisibilityToggle.getValue())
-    {
-        this->showTabVisibilityInfoPopup();
-    }
 }
 
 void Notebook::setGrowWrappedNotebookLines(bool value)
@@ -728,48 +717,6 @@ void Notebook::setGrowWrappedNotebookLines(bool value)
     {
         this->growWrappedNotebookLines = value;
         this->performLayout();
-    }
-}
-
-void Notebook::showTabVisibilityInfoPopup()
-{
-    auto unhideSeq = getApp()->getHotkeys()->getDisplaySequence(
-        HotkeyCategory::Window, "setTabVisibility", {std::vector<QString>()});
-    if (unhideSeq.isEmpty())
-    {
-        unhideSeq = getApp()->getHotkeys()->getDisplaySequence(
-            HotkeyCategory::Window, "setTabVisibility", {{"toggle"}});
-    }
-    if (unhideSeq.isEmpty())
-    {
-        unhideSeq = getApp()->getHotkeys()->getDisplaySequence(
-            HotkeyCategory::Window, "setTabVisibility", {{"on"}});
-    }
-    QString hotkeyInfo = "(currently unbound)";
-    if (!unhideSeq.isEmpty())
-    {
-        hotkeyInfo =
-            "(" + unhideSeq.toString(QKeySequence::SequenceFormat::NativeText) +
-            ")";
-    }
-    QMessageBox msgBox(this->window());
-    msgBox.window()->setWindowTitle("Chatterino - hidden tabs");
-    msgBox.setText("You've just hidden your tabs.");
-    msgBox.setInformativeText(
-        "You can toggle tabs by using the keyboard shortcut " + hotkeyInfo +
-        " or right-clicking the tab area and selecting \"Toggle "
-        "visibility of tabs\".");
-    msgBox.addButton(QMessageBox::Ok);
-    auto *dsaButton =
-        msgBox.addButton("Don't show again", QMessageBox::YesRole);
-
-    msgBox.setDefaultButton(QMessageBox::Ok);
-
-    msgBox.exec();
-
-    if (msgBox.clickedButton() == dsaButton)
-    {
-        getSettings()->informOnTabVisibilityToggle.setValue(false);
     }
 }
 
@@ -853,15 +800,16 @@ void Notebook::performLayout(bool animated)
 
     const auto scale = this->scale();
     const auto tabHeight = int(NOTEBOOK_TAB_HEIGHT * scale);
+    const auto spacing = static_cast<int>(2 * this->scale());
     const LayoutContext ctx{
-        .left = static_cast<int>(2 * this->scale()),
-        .right = this->width(),
+        .left = spacing,
+        .right = this->width() - spacing,
         .bottom = this->height(),
         .scale = scale,
         .tabHeight = tabHeight,
         .minimumTabAreaSpace = static_cast<int>(tabHeight * 0.5),
         .addButtonWidth = this->showAddButton_ ? tabHeight : 0,
-        .lineThickness = static_cast<int>(2 * scale),
+        .lineThickness = spacing,
         .tabSpacer = std::max(1, static_cast<int>(scale)),
         .buttonWidth = tabHeight,
         .buttonHeight = tabHeight - 1,
@@ -922,12 +870,12 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
     if (this->showTabs_)
     {
         auto layoutWrappedLine = [&](std::span<Item> line, int x, const int y,
-                                     int notebookWidth, int accumulatedWidth) {
+                                     int accumulatedWidth) {
             if (line.empty() || !this->growWrappedNotebookLines)
             {
                 return;
             }
-            int widthPerItem = (notebookWidth - x - accumulatedWidth) /
+            int widthPerItem = (ctx.right - x - accumulatedWidth) /
                                static_cast<int>(line.size());
 
             for (Item &item : line.subspan(0, line.size() - 1))
@@ -940,7 +888,7 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
 
             Item &lastItem = line.back();
             // The last item gets all the breadcrumbs from rounding down.
-            int lastItemWidth = notebookWidth - x;
+            int lastItemWidth = ctx.right - x;
             lastItem.tab->growWidth(lastItemWidth);
             lastItem.tab->queueMove(QPoint(x, y), animated);
         };
@@ -954,13 +902,13 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
             auto isLast = &item == &ctx.items.back();
 
             auto fitsInLine = ((isLast ? ctx.addButtonWidth : 0) + x +
-                               item.tab->minimumTabWidth()) <= this->width();
+                               item.tab->minimumTabWidth()) <= ctx.right;
 
             if (!isFirst && !fitsInLine)
             {
                 int accumulatedWidth = x - rowXStart;
                 layoutWrappedLine({rowStart, &item}, rowXStart, y,
-                                  this->width(), accumulatedWidth);
+                                  accumulatedWidth);
                 y += item.tab->height() * reverse;
                 x = ctx.left;
                 rowXStart = x;
@@ -1140,7 +1088,7 @@ void Notebook::performVerticalLayout(const LayoutContext &ctx, bool animated)
             {
                 if (isRight)
                 {
-                    int distanceFromRight = this->width() - x;
+                    int distanceFromRight = ctx.right - x;
                     largestWidth = std::max(
                         largestWidth, consumedButtonWidths - distanceFromRight);
                 }
@@ -1153,7 +1101,11 @@ void Notebook::performVerticalLayout(const LayoutContext &ctx, bool animated)
 
             if (isRight)
             {
-                x -= largestWidth + ctx.lineThickness;
+                x -= largestWidth;
+                if (col != 0)
+                {
+                    x -= ctx.lineThickness;
+                }
             }
 
             for (int i = tabStart; i < tabEnd; i++)
@@ -1346,7 +1298,6 @@ void Notebook::setLockNotebookLayout(bool value)
 {
     this->lockNotebookLayout_ = value;
     this->lockNotebookLayoutAction_->setChecked(value);
-    getSettings()->lockNotebookLayout.setValue(value);
 }
 
 void Notebook::addNotebookActionsToMenu(QMenu *menu)
@@ -1523,6 +1474,10 @@ SplitNotebook::SplitNotebook(Window *parent)
             {
                 case NotebookTabVisibility::LiveOnly:
                     this->setTabVisibilityFilter([](const NotebookTab *tab) {
+                        if (tab->alwaysShow())
+                        {
+                            return true;
+                        }
                         return tab->isLive();
                     });
                     break;
@@ -1587,6 +1542,9 @@ SplitNotebook::SplitNotebook(Window *parent)
             this->setGrowWrappedNotebookLines(value);
         },
         this->signalHolder_, true);
+
+    // Load lock notebook layout state from settings
+    this->setLockNotebookLayout(getSettings()->lockNotebookLayout.getValue());
 }
 
 void SplitNotebook::addNotebookActionsToMenu(QMenu *menu)
@@ -1723,7 +1681,10 @@ void SplitNotebook::addCustomButtons()
     });
 
     // updates
-    auto *updateBtn = this->addCustomButton<PixmapButton>();
+    auto *updateBtn = this->addCustomButton<SvgButton>(SvgButton::Src{
+        .dark = ":/buttons/update-darkMode.svg",
+        .light = ":/buttons/update-lightMode.svg",
+    });
 
     initUpdateButton(
         *updateBtn,
@@ -1733,7 +1694,11 @@ void SplitNotebook::addCustomButtons()
         this->signalHolder_);
 
     // streamer mode
-    this->streamerModeIcon_ = this->addCustomButton<PixmapButton>();
+    this->streamerModeIcon_ = this->addCustomButton<SvgButton>(SvgButton::Src{
+        .dark = ":/buttons/streamerModeEnabledDark.svg",
+        .light = ":/buttons/streamerModeEnabledLight.svg",
+    });
+
     QObject::connect(this->streamerModeIcon_, &Button::leftClicked, [this] {
         getApp()->getWindows()->showSettingsDialog(
             this, SettingsDialogPreference::StreamerMode);
@@ -1750,19 +1715,6 @@ void SplitNotebook::updateStreamerModeIcon()
     if (this->streamerModeIcon_ == nullptr)
     {
         return;
-    }
-    // A duplicate of this code is in Window class
-    // That copy handles the TitleBar icon in Window (main window on Windows)
-    // This one is the one near splits (on linux and mac or non-main windows on Windows)
-    if (getTheme()->isLightTheme())
-    {
-        this->streamerModeIcon_->setPixmap(
-            getResources().buttons.streamerModeEnabledLight);
-    }
-    else
-    {
-        this->streamerModeIcon_->setPixmap(
-            getResources().buttons.streamerModeEnabledDark);
     }
 
     auto oldVisibility = this->streamerModeIcon_->isVisible();
@@ -1844,7 +1796,19 @@ void SplitNotebook::forEachSplit(const std::function<void(Split *)> &cb)
 void SplitNotebook::setLockNotebookLayout(bool value)
 {
     Notebook::setLockNotebookLayout(value);
+    getSettings()->lockNotebookLayout.setValue(value);
     this->sortTabsAlphabeticallyAction_->setEnabled(!value);
+}
+
+void SplitNotebook::setShowTabs(bool value)
+{
+    Notebook::setShowTabs(value);
+
+    // show a popup upon hiding tabs
+    if (!value && getSettings()->informOnTabVisibilityToggle.getValue())
+    {
+        this->showTabVisibilityInfoPopup();
+    }
 }
 
 void SplitNotebook::afterPageAdded()
@@ -1860,6 +1824,48 @@ void SplitNotebook::afterPageRemoved()
 void SplitNotebook::afterPageMoved()
 {
     getApp()->getWindows()->queueSave();
+}
+
+void SplitNotebook::showTabVisibilityInfoPopup()
+{
+    auto unhideSeq = getApp()->getHotkeys()->getDisplaySequence(
+        HotkeyCategory::Window, "setTabVisibility", {std::vector<QString>()});
+    if (unhideSeq.isEmpty())
+    {
+        unhideSeq = getApp()->getHotkeys()->getDisplaySequence(
+            HotkeyCategory::Window, "setTabVisibility", {{"toggle"}});
+    }
+    if (unhideSeq.isEmpty())
+    {
+        unhideSeq = getApp()->getHotkeys()->getDisplaySequence(
+            HotkeyCategory::Window, "setTabVisibility", {{"on"}});
+    }
+    QString hotkeyInfo = "(currently unbound)";
+    if (!unhideSeq.isEmpty())
+    {
+        hotkeyInfo =
+            "(" + unhideSeq.toString(QKeySequence::SequenceFormat::NativeText) +
+            ")";
+    }
+    QMessageBox msgBox(this->window());
+    msgBox.window()->setWindowTitle("Chatterino - hidden tabs");
+    msgBox.setText("You've just hidden your tabs.");
+    msgBox.setInformativeText(
+        "You can toggle tabs by using the keyboard shortcut " + hotkeyInfo +
+        " or right-clicking the tab area and selecting \"Toggle "
+        "visibility of tabs\".");
+    msgBox.addButton(QMessageBox::Ok);
+    auto *dsaButton =
+        msgBox.addButton("Don't show again", QMessageBox::YesRole);
+
+    msgBox.setDefaultButton(QMessageBox::Ok);
+
+    msgBox.exec();
+
+    if (msgBox.clickedButton() == dsaButton)
+    {
+        getSettings()->informOnTabVisibilityToggle.setValue(false);
+    }
 }
 
 }  // namespace chatterino
