@@ -48,7 +48,7 @@ enum class MessageElementFlag : int64_t {
     EmoteText = (1LL << 5),
     Emote = EmoteImage | EmoteText,
 
-    // unused: (1LL << 7),
+    TwitchGif = (1LL << 7),
 
     ChannelPointReward = (1LL << 8),
     ChannelPointRewardImage = ChannelPointReward | EmoteImage,
@@ -165,6 +165,9 @@ enum class MessageElementFlag : int64_t {
 
     /// Applied to all elements of subscription and resubscription headers
     SubscriptionHeader = (1LL << 40),
+
+    /// Applied to all elements of watch streak headers
+    WatchStreakHeader = (1LL << 41),
 
     Default = Timestamp | Badges | Username | BitsStatic | EmoteImage |
               BitsAmount | Text | AlwaysShow,
@@ -753,12 +756,14 @@ class ScalingImageElement : public MessageElement
 public:
     static constexpr std::string_view TYPE = "scaling-image";
 
-    ScalingImageElement(ImageSet images, MessageElementFlags flags);
+    ScalingImageElement(ImageSet images, MessageElementFlags flags,
+                        QString copyText = {});
 
     void addToContainer(MessageLayoutContainer &container,
                         const MessageLayoutContext &ctx) override;
 
     const ImageSet &images() const;
+    const QString &copyText() const;
 
     QJsonObject toJson() const override;
     std::string_view type() const override;
@@ -766,6 +771,18 @@ public:
 
 private:
     ImageSet images_;
+    QString copyText_;
+};
+
+class TwitchGifElement : public ScalingImageElement
+{
+public:
+    TwitchGifElement(ImageSet images, QString copyText);
+
+    void addToContainer(MessageLayoutContainer &container,
+                        const MessageLayoutContext &ctx) override;
+
+    std::unique_ptr<MessageElement> clone() const override;
 };
 
 class ReplyCurveElement : public MessageElement
