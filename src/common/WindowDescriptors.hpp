@@ -60,6 +60,7 @@ struct SplitDescriptor {
     QJsonObject toJson() const;
 
     IndirectChannel decodeChannel() const;
+    void setChannel(const IndirectChannel &chan);
 };
 
 struct SplitNodeDescriptor : SplitDescriptor {
@@ -96,6 +97,7 @@ struct TabDescriptor {
     QString customTitle_;
     bool selected_{false};
     bool highlightsEnabled_{true};
+    bool alwaysShow_{false};
 
     std::optional<NodeDescriptor> rootNode_;
 
