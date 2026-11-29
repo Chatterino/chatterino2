@@ -165,7 +165,7 @@ std::shared_ptr<Message> makeReplyableMessage(QString id, QString user,
     message->id = std::move(id);
     message->loginName = user;
     message->displayName = std::move(user);
-    message->serverReceivedTime = QDateTime::currentDateTime();
+    message->timestamp = QDateTime::currentDateTime();
     message->elements.emplace_back(
         std::make_unique<TextElement>(text, MessageElementFlag::Text));
     return message;
