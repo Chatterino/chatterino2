@@ -288,10 +288,6 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
             if (this->gigantified_)
             {
                 size *= gigantifiedScale;
-                if (size.width() > container.remainingWidth())
-                {
-                    size *= container.remainingWidth() / size.width();
-                }
             }
 
             container.addElement(this->makeImageLayoutElement(image, size));

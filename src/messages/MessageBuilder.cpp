@@ -2023,11 +2023,6 @@ void MessageBuilder::addEmoji(const EmotePtr &emote)
 void MessageBuilder::addTwitchEmote(const EmotePtr &emote, bool trailingSpace,
                                     bool gigantified)
 {
-    if (gigantified)
-    {
-        this->emplace<LinebreakElement>(MessageElementFlag::Emote);
-    }
-
     this->emplace<EmoteElement>(emote, MessageElementFlag::Emote,
                                 this->textColor_)
         ->setGigantified(gigantified)
