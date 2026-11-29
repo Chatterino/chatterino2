@@ -156,16 +156,6 @@
                     ]
                 },
                 {
-                    "flags": "EmoteImage|EmoteText",
-                    "link": {
-                        "type": "None",
-                        "value": ""
-                    },
-                    "tooltip": "",
-                    "trailingSpace": true,
-                    "type": "LinebreakElement"
-                },
-                {
                     "emote": {
                         "images": {
                             "1x": "https://static-cdn.jtvnw.net/emoticons/v2/25/default/dark/1.0",
