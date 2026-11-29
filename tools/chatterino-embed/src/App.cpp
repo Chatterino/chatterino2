@@ -66,10 +66,11 @@ public:
         , paths(this->args, this->modes)
         , settings(this->modes, this->args, this->paths.settingsDirectory)
         , updates(this->modes, this->paths, this->settings)
-        , app(this->settings, this->paths, this->args, this->updates)
+        , app(this->settings, this->paths, this->args, this->modes,
+              this->updates)
     {
         ipc::initPaths(&this->paths);
-        this->app.initialize(this->settings, this->modes, this->paths);
+        this->app.initialize(this->settings, this->paths);
         this->app.connect();
     }
 
