@@ -77,12 +77,12 @@ void Paths::initAppFilePathHash()
 
 void Paths::initRootDirectory(const Args &args, const Modes &modes)
 {
-    this->rootAppDataDirectory = [&]() -> QString {
-        if (!rootAppDataDirectory.isEmpty())
-        {
-            return rootAppDataDirectory;
-        }
+    if (!this->rootAppDataDirectory.isEmpty())
+    {
+        return;
+    }
 
+    this->rootAppDataDirectory = [&]() -> QString {
         // portable
         if (modes.isPortable)
         {
