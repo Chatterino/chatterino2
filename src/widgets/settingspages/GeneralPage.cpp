@@ -1445,8 +1445,9 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                                 s.openLinksIncognito)
             ->addTo(layout);
 
-        SettingWidget::checkbox("Open streams and players in incognito/private mode",
-                                s.openStreamsIncognito)
+        SettingWidget::checkbox(
+            "Open streams and players in incognito/private mode",
+            s.openStreamsIncognito)
             ->conditionallyEnabledBy(s.openLinksIncognito)
             ->addTo(layout);
     }
