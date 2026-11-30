@@ -31,7 +31,7 @@ int main(int argc, char **argv)
     auto *mainWindow = new QMainWindow;
     mainWindow->resize({600, 400});
 
-    mainWindow->menuBar()->addAction("Add split", [&] {
+    mainWindow->menuBar()->addAction("Add split", mainWindow, [&] {
         auto *dock = new QDockWidget("Split", mainWindow);
         dock->setWidget(new chatterino::embed::Split(dock));
         mainWindow->addDockWidget(Qt::LeftDockWidgetArea, dock);
