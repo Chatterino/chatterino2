@@ -42,12 +42,9 @@ int main(int argc, char **argv)
 {
     QApplication a(argc, argv);
 
-	    QCoreApplication::setApplicationName("chatterino");
-    QCoreApplication::setApplicationVersion(CHATTERINO_VERSION
-
-
-);
-    QCoreApplication::setOrganizationDomain(         "chatterino.com");
+    QCoreApplication::setApplicationName("chatterino");
+    QCoreApplication::setApplicationVersion(CHATTERINO_VERSION);
+    QCoreApplication::setOrganizationDomain("chatterino.com");
     // On some Linux distros such as NixOS, Qt's automatic setting of the desktop file name
     // leads to a wrong desktop file name ("com.chatterino." instead of "com.chatterino.chatterino"),
     // which further leads to GNOME not being able to match the window to the desktop file,
