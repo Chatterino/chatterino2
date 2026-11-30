@@ -57,6 +57,13 @@ set(CHATTERINO_EXTRA_BUILD_STRING "" CACHE STRING "Provide an extra string to sh
 
 set(USE_ALTERNATE_LINKER "" CACHE STRING "Use alternate linker. Leave empty for system default. CMake 3.29 users can use CMAKE_LINKER_TYPE instead.")
 
+if(BUILD_EMBED)
+    # chatterino-embed is a shared library that needs all its sources to be
+    # compiled with -fPIC. Because many of our libraries will be statically 
+    # linked, this enables PIC globally.
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+endif()
+
 if(CHATTERINO_SANITIZER_SUPPORT)
     list(APPEND CMAKE_MODULE_PATH
         "${CMAKE_SOURCE_DIR}/cmake/sanitizers-cmake/cmake"
