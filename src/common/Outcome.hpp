@@ -6,11 +6,9 @@
 
 namespace chatterino {
 
-struct SuccessTag {
-};
+struct SuccessTag {};
 
-struct FailureTag {
-};
+struct FailureTag {};
 
 const SuccessTag Success{};
 const FailureTag Failure{};
