@@ -443,7 +443,7 @@ def main():
                 f" \\\n{' ' * 4}".join(str(p.resolve()) for p in dependency_list)
             )
             output.write("\n")
-        log.info(f"Wrote dependancy file: {depfile}")
+        log.info(f"Wrote dependency file: {depfile}")
 
 
 if __name__ == "__main__":
