@@ -28,10 +28,12 @@ jobs:
       - name: Install clang-format
         run: sudo apt-get -y install dos2unix
 
+        # Check available clang-format versions here:
+        # https://pypi.org/project/clang-format/#history
       - name: Check formatting
         run: |
           shopt -s globstar
-          pipx run clang-format==19.1.7 \
+          pipx run clang-format==23.1.5 \
               -i \
               --verbose \
               src/**/*.hpp \
