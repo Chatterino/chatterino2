@@ -16,10 +16,8 @@ namespace detail {
 
 namespace tag {
 
-struct DisplayName {
-};
-struct SerializedName {
-};
+struct DisplayName {};
+struct SerializedName {};
 
 }  // namespace tag
 
@@ -269,27 +267,21 @@ struct TaggedResolver {
 namespace tag {
 
 template <typename T>
-struct HasDisplayName : std::false_type {
-};
+struct HasDisplayName : std::false_type {};
 template <typename T>
     requires(requires(T v) { qmagicenumDisplayName(v); })
-struct HasDisplayName<T> : std::true_type {
-};
+struct HasDisplayName<T> : std::true_type {};
 
-struct DisplayNameResolver : TaggedResolver<DisplayName, HasDisplayName> {
-};
+struct DisplayNameResolver : TaggedResolver<DisplayName, HasDisplayName> {};
 
 template <typename T>
-struct HasSerializedName : std::false_type {
-};
+struct HasSerializedName : std::false_type {};
 template <typename T>
     requires(requires(T v) { qmagicenumSerializedName(v); })
-struct HasSerializedName<T> : std::true_type {
-};
+struct HasSerializedName<T> : std::true_type {};
 
 struct SerializedNameResolver
-    : TaggedResolver<SerializedName, HasSerializedName> {
-};
+    : TaggedResolver<SerializedName, HasSerializedName> {};
 
 }  // namespace tag
 
