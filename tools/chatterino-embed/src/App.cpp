@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: MIT
+
 #include "Application.hpp"
 #include "AppPrivate.hpp"
 #include "common/Args.hpp"
@@ -97,7 +101,7 @@ void App::aboutToQuit()
 {
     this->private_->app.aboutToQuit();
 
-    getSettings()->requestSave();
+    std::ignore = getSettings()->requestSave();
     getSettings()->disableSave();
 
     this->private_->app.stop();

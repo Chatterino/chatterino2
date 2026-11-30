@@ -1,3 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+//
+// SPDX-License-Identifier: CC0-1.0
+
 #include <chatterino-embed/App.hpp>
 #include <chatterino-embed/AppBuilder.hpp>
 #include <chatterino-embed/Split.hpp>
