@@ -13,6 +13,7 @@
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/plugins/PluginController.hpp"
 #include "messages/Emote.hpp"
+#include "messages/MessageElement.hpp"
 #include "mocks/BaseApplication.hpp"
 #include "mocks/Channel.hpp"
 #include "mocks/EmoteController.hpp"
@@ -27,9 +28,11 @@
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
 #include "Test.hpp"
+#include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/ResizingTextEdit.hpp"
 #include "widgets/listview/GenericListView.hpp"
 #include "widgets/Notebook.hpp"
+#include "widgets/Scrollbar.hpp"
 #include "widgets/splits/InputCompletionItem.hpp"
 #include "widgets/splits/InputCompletionPopup.hpp"
 #include "widgets/splits/Split.hpp"
@@ -155,6 +158,19 @@ public:
     TestSplitInput input{&this->split};
 };
 
+std::shared_ptr<Message> makeReplyableMessage(QString id, QString user,
+                                              const QString &text = "message")
+{
+    auto message = std::make_shared<Message>();
+    message->id = std::move(id);
+    message->loginName = user;
+    message->displayName = std::move(user);
+    message->timestamp = QDateTime::currentDateTime();
+    message->elements.emplace_back(
+        std::make_unique<TextElement>(text, MessageElementFlag::Text));
+    return message;
+}
+
 class SplitInputTest
     : public ::testing::TestWithParam<std::tuple<QString, QString>>
 {
@@ -171,6 +187,144 @@ public:
 };
 
 }  // namespace
+
+TEST_F(SplitInputCompletionTest, SelectReplyTarget)
+{
+    auto channel = std::make_shared<TwitchChannel>("test");
+    this->split.setChannel(IndirectChannel{channel});
+
+    const auto older = makeReplyableMessage("1", "older");
+    auto notReplyable = makeReplyableMessage("2", "system");
+    notReplyable->flags.set(MessageFlag::System);
+    const auto newer = makeReplyableMessage("3", "newer");
+    channel->addMessage(older, MessageContext::Repost);
+    channel->addMessage(notReplyable, MessageContext::Repost);
+    channel->addMessage(newer, MessageContext::Repost);
+
+    auto &view = this->split.getChannelView();
+    auto &input = this->split.getInput();
+
+    // Pressing older without an active reply selects the newest message.
+    view.navigateReplyTarget(nullptr, ReplyTargetDirection::Older);
+    EXPECT_EQ(input.getInputText(), "@newer ");
+
+    // Skip messages that cannot be replied to.
+    view.navigateReplyTarget(newer, ReplyTargetDirection::Older);
+    EXPECT_EQ(input.getInputText(), "@older ");
+
+    // Pressing older at the oldest message does nothing.
+    view.navigateReplyTarget(older, ReplyTargetDirection::Older);
+    EXPECT_EQ(input.getInputText(), "@older ");
+
+    // Pressing newer selects the next replyable message.
+    view.navigateReplyTarget(older, ReplyTargetDirection::Newer);
+    EXPECT_EQ(input.getInputText(), "@newer ");
+
+    // Moving past the newest replyable message clears the reply.
+    view.navigateReplyTarget(newer, ReplyTargetDirection::Newer);
+    EXPECT_TRUE(input.getInputText().isEmpty());
+}
+
+TEST_F(SplitInputCompletionTest, ReplyTargetScrolling)
+{
+    auto channel = std::make_shared<TwitchChannel>("test");
+    this->split.setChannel(IndirectChannel{channel});
+    this->split.resize(500, 300);
+    this->split.show();
+    auto &view = this->split.getChannelView();
+    view.resize(500, 250);
+    view.show();
+
+    std::vector<MessagePtr> messages;
+    for (int i = 0; i < 30; ++i)
+    {
+        auto message = makeReplyableMessage(QString::number(i), "user");
+        messages.push_back(message);
+        channel->addMessage(message, MessageContext::Repost);
+    }
+    QApplication::processEvents();
+
+    auto &scrollbar = view.getScrollBar();
+    ASSERT_GT(scrollbar.getPageSize(), 0);
+    scrollbar.scrollToBottom();
+
+    // Navigate far enough back to scroll away from the latest messages.
+    view.navigateReplyTarget(nullptr, ReplyTargetDirection::Older);
+    for (int i = 29; i > 19; --i)
+    {
+        view.navigateReplyTarget(messages[i], ReplyTargetDirection::Older);
+        QApplication::processEvents();
+        QApplication::processEvents();
+    }
+
+    ASSERT_LT(scrollbar.getDesiredValue(), scrollbar.getBottom());
+
+    // Moving towards newer messages scrolls only far enough to reveal them.
+    bool adjustedScroll = false;
+    for (int i = 19; i < 29; ++i)
+    {
+        const auto previousScroll = scrollbar.getDesiredValue();
+        view.navigateReplyTarget(messages[i], ReplyTargetDirection::Newer);
+        QApplication::processEvents();
+        QApplication::processEvents();
+
+        if (scrollbar.getDesiredValue() > previousScroll)
+        {
+            adjustedScroll = true;
+            EXPECT_LT(scrollbar.getDesiredValue(), i + 1);
+        }
+    }
+    EXPECT_TRUE(adjustedScroll);
+
+    // Cancelling after navigating from the bottom returns to the bottom.
+    this->split.getInput().setReply(nullptr);
+    QApplication::processEvents();
+    EXPECT_GE(scrollbar.getDesiredValue(), scrollbar.getBottom());
+
+    // We do not force the view back to the selected target if the user
+    // manually scrolls away
+    view.navigateReplyTarget(nullptr, ReplyTargetDirection::Older);
+    QApplication::processEvents();
+    scrollbar.scrollToTop();
+    QApplication::processEvents();
+    QApplication::processEvents();
+    EXPECT_EQ(scrollbar.getDesiredValue(), scrollbar.getMinimum());
+
+    // After manually scrolling, cancelling the reply does not
+    // return the view to the bottom
+    this->split.getInput().setReply(nullptr);
+    QApplication::processEvents();
+    EXPECT_EQ(scrollbar.getDesiredValue(), scrollbar.getMinimum());
+}
+
+TEST_F(SplitInputCompletionTest, OversizedReplyTargetAlignsToTop)
+{
+    auto channel = std::make_shared<TwitchChannel>("test");
+    this->split.setChannel(IndirectChannel{channel});
+    this->split.resize(500, 300);
+    this->split.show();
+    auto &view = this->split.getChannelView();
+    view.resize(500, 100);
+    view.show();
+
+    const auto oversized = makeReplyableMessage(
+        "1", "oversized", QString("forsen ").repeated(200));
+    const auto newer = makeReplyableMessage("2", "newer");
+    channel->addMessage(oversized, MessageContext::Repost);
+    channel->addMessage(newer, MessageContext::Repost);
+    QApplication::processEvents();
+
+    auto &scrollbar = view.getScrollBar();
+    scrollbar.scrollToBottom();
+
+    // An oversized target cannot be fully shown, so align it to the top.
+    view.navigateReplyTarget(nullptr, ReplyTargetDirection::Older);
+    view.navigateReplyTarget(newer, ReplyTargetDirection::Older);
+    QApplication::processEvents();
+    QApplication::processEvents();
+
+    EXPECT_EQ(scrollbar.getDesiredValue(), scrollbar.getMinimum());
+}
 
 TEST(SplitInput, SetWhisperTarget)
 {
@@ -595,6 +749,96 @@ TEST_P(SplitInputTest, Reply)
     QString actual = this->input.getInputText();
     ASSERT_EQ(expected, actual) << "Input text after setReply should be '"
                                 << expected << "', but got '" << actual << "'";
+}
+
+TEST(SplitInput, EscapeCancelsReply)
+{
+    MockApplication app;
+    Split split(nullptr);
+    auto &input = split.getInput();
+    auto *edit = input.findChild<QTextEdit *>();
+    ASSERT_NE(edit, nullptr);
+
+    auto message = std::make_shared<Message>();
+    message->displayName = "forsen";
+    input.setReply(message);
+    input.insertText("FeelsWeirdMan");
+    ASSERT_EQ(input.getInputText(), "@forsen FeelsWeirdMan");
+
+    split.show();
+    split.activateWindow();
+    edit->setFocus();
+    QApplication::processEvents();
+
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(edit, &escape);
+    EXPECT_EQ(input.getInputText(), "FeelsWeirdMan");
+}
+
+TEST(SplitInput, ReboundCancelReplyShortcut)
+{
+    MockApplication app;
+    app.hotkeys.replaceHotkey(
+        "cancel reply",
+        std::make_shared<Hotkey>(HotkeyCategory::SplitInput,
+                                 QKeySequence("Ctrl+Alt+Y"), "cancelReply",
+                                 std::vector<QString>{}, "cancel reply"));
+
+    Split split(nullptr);
+    auto &input = split.getInput();
+    auto *edit = input.findChild<QTextEdit *>();
+    ASSERT_NE(edit, nullptr);
+
+    auto message = std::make_shared<Message>();
+    message->displayName = "forsen";
+    input.setReply(message);
+    input.insertText("FeelsWeirdMan");
+
+    split.show();
+    split.activateWindow();
+    edit->setFocus();
+    QApplication::processEvents();
+
+    // Escape no longer cancels replies after rebinding
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(edit, &escape);
+    EXPECT_EQ(input.getInputText(), "@forsen FeelsWeirdMan");
+
+    QKeyEvent cancel(QEvent::KeyPress, Qt::Key_Y,
+                     Qt::ControlModifier | Qt::AltModifier);
+    QApplication::sendEvent(edit, &cancel);
+    EXPECT_EQ(input.getInputText(), "FeelsWeirdMan");
+}
+
+TEST(SplitInput, EscapeClosesCompletionWithoutCancellingReply)
+{
+    MockApplication app;
+    app.settings.emoteCompletionWithColon = true;
+    Split split(nullptr);
+    auto &input = split.getInput();
+    auto *edit = input.findChild<QTextEdit *>();
+    ASSERT_NE(edit, nullptr);
+
+    split.show();
+    split.activateWindow();
+    edit->setFocus();
+    QApplication::processEvents();
+
+    auto message = std::make_shared<Message>();
+    message->displayName = "forsen";
+    input.setReply(message);
+    input.insertText(":forsen");
+    auto *window = input.findChild<BaseWindow *>();
+    // NOLINTNEXTLINE(clazy-unneeded-cast)
+    auto *popup = dynamic_cast<InputCompletionPopup *>(window);
+    ASSERT_NE(popup, nullptr);
+    ASSERT_TRUE(popup->isVisible());
+
+    // Close completion before cancelling the reply
+    QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+    QApplication::sendEvent(edit, &escape);
+    EXPECT_FALSE(popup->isVisible());
+    EXPECT_EQ(input.getInputText(), "@forsen :forsen");
 }
 
 TEST(SplitInput, ReplyCommandCompletion)
