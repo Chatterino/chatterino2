@@ -9,9 +9,8 @@
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Fonts.hpp"
 #include "singletons/Theme.hpp"
-#include "widgets/Notebook.hpp"
+#include "widgets/helper/SizedNotebook.hpp"
 
-#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QEvent>
 #include <QFormLayout>

@@ -7,13 +7,10 @@
 #include "widgets/BaseWindow.hpp"
 
 #include <pajlada/signals/signal.hpp>
-#include <QComboBox>
 #include <QFocusEvent>
-#include <QFormLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QRadioButton>
-#include <QTabWidget>
 
 #include <optional>
 
@@ -42,7 +39,7 @@ namespace chatterino {
 class EditableModelView;
 class IndirectChannel;
 class Channel;
-class Notebook;
+class SizedNotebook;
 using ChannelPtr = std::shared_ptr<Channel>;
 
 class SelectChannelDialog final : public BaseWindow
@@ -91,7 +88,7 @@ private:
         detail::AutoCheckedRadioButton *automod;
         QLabel *automodLabel;
 
-        Notebook *notebook;
+        SizedNotebook *notebook;
         QWidget *twitchPage;
     } ui_{};
 
