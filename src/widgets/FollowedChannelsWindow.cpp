@@ -213,7 +213,7 @@ FollowedChannelsWindow::FollowedChannelsWindow(Window *parent)
     this->ui.list->setModel(this->ui.proxyModel);
     this->ui.list->setAlternatingRowColors(true);
     this->ui.list->setSelectionBehavior(QAbstractItemView::SelectRows);
-    this->ui.list->setSelectionMode(QAbstractItemView::SingleSelection);
+    this->ui.list->setSelectionMode(QAbstractItemView::ExtendedSelection);
     this->ui.list->setShowGrid(false);
     this->ui.list->setSortingEnabled(true);
     this->ui.list->sortByColumn(int(Column::Viewers), Qt::DescendingOrder);
@@ -615,58 +615,95 @@ QString FollowedChannelsWindow::selectedChannel() const
 
 void FollowedChannelsWindow::showContextMenu(QPoint position)
 {
-    this->ui.list->setCurrentIndex(this->ui.list->indexAt(position));
-    const auto channel = this->selectedChannel();
-    if (channel.isEmpty())
+    // this->ui.list->setCurrentIndex(this->ui.list->indexAt(position));
+
+    QStringList channels;
+    for (const auto row : this->ui.list->selectionModel()->selectedRows())
+    {
+        const auto channel = row.sibling(row.row(), int(Column::Channel))
+                                 .data(CHANNEL_LOGIN_ROLE)
+                                 .toString();
+        if (channel.isEmpty())
+        {
+            continue;
+        }
+        channels.append(channel);
+    }
+
+    if (channels.isEmpty())
     {
         return;
     }
 
-    const auto url = "https://twitch.tv/" + channel;
     auto *menu = new QMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
 
-    menu->addAction("&Open link", this, [url] {
-        QDesktopServices::openUrl(QUrl(url));
+    menu->addAction("&Open link", this, [channels] {
+        for (const auto &channel : channels)
+        {
+            const auto url = "https://twitch.tv/" + channel;
+            QDesktopServices::openUrl(QUrl(url));
+        }
     });
     if (supportsIncognitoLinks())
     {
-        menu->addAction("Open link &incognito", this, [url] {
-            openLinkIncognito(url);
+        menu->addAction("Open link &incognito", this, [channels] {
+            for (const auto &channel : channels)
+            {
+                const auto url = "https://twitch.tv/" + channel;
+                openLinkIncognito(url);
+            }
         });
     }
-    menu->addAction("&Copy link", this, [url] {
-        crossPlatformCopy(url);
+
+    menu->addAction("&Copy link", this, [] {
+        // TODO
+        // crossPlatformCopy(url);
     });
     menu->addSeparator();
 
-    menu->addAction("Open in &new split", this, [this, channel] {
-        this->openChannelInNewSplit(channel);
+    menu->addAction("Open in &new split", this, [this, channels] {
+        for (const auto &channel : channels)
+        {
+            this->openChannelInNewSplit(channel);
+        }
     });
-    menu->addAction("Open in new &tab", this, [this, channel] {
-        this->openChannelInNewTab(channel);
+    menu->addAction("Open in new &tab", this, [this, channels] {
+        for (const auto &channel : channels)
+        {
+            this->openChannelInNewTab(channel);
+        }
     });
     menu->addSeparator();
 
-    menu->addAction("Open player in &browser", this, [channel] {
-        const auto playerUrl = TWITCH_PLAYER_URL.arg(channel);
-        if (getSettings()->openLinksIncognito &&
-            getSettings()->openStreamsIncognito && supportsIncognitoLinks())
+    menu->addAction("Open player in &browser", this, [channels] {
+        for (const auto &channel : channels)
         {
-            openLinkIncognito(playerUrl);
-        }
-        else
-        {
-            QDesktopServices::openUrl(QUrl(playerUrl));
+            const auto playerUrl = TWITCH_PLAYER_URL.arg(channel);
+            if (getSettings()->openLinksIncognito &&
+                getSettings()->openStreamsIncognito && supportsIncognitoLinks())
+            {
+                openLinkIncognito(playerUrl);
+            }
+            else
+            {
+                QDesktopServices::openUrl(QUrl(playerUrl));
+            }
         }
     });
-    menu->addAction("Open in &streamlink", this, [channel] {
-        openStreamlinkForChannelOrUrl(channel);
+    menu->addAction("Open in &streamlink", this, [channels] {
+        for (const auto &channel : channels)
+        {
+            openStreamlinkForChannelOrUrl(channel);
+        }
     });
     if (!getSettings()->customURIScheme.getValue().isEmpty())
     {
-        menu->addAction("Open in custom &player", this, [channel] {
-            openInCustomPlayer(channel);
+        menu->addAction("Open in custom &player", this, [channels] {
+            for (const auto &channel : channels)
+            {
+                openInCustomPlayer(channel);
+            }
         });
     }
 
