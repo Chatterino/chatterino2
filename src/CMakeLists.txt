@@ -951,13 +951,14 @@ else ()
     message(STATUS "Doing lua definition generation")
     find_package(Python3 COMPONENTS Interpreter)
 
-    # HACK(Mm2PL): Trick make into running our script
+    set(outfile "${CMAKE_SOURCE_DIR}/docs/lua-meta/globals.lua")
+    set(outputs "${outfile}")
     if (FORCE_LUA_DEFINITIONS_GENERATION)
-        set(outputs "${CMAKE_SOURCE_DIR}/docs/plugin-meta.lua" _fake_output)
-        set(panic_on_error "--panic-on-error")
+        # HACK(Mm2PL): Trick make into running our script
+        list(APPEND outputs _fake_output)
+        set(args "--panic-on-error")
     else()
-        set(outputs "${CMAKE_SOURCE_DIR}/docs/plugin-meta.lua")
-        set(panic_on_error "--no-panic-on-error")
+        set(args "--no-panic-on-error" "--log=WARN")
     endif()
 
     if (Python3_EXECUTABLE)
@@ -965,12 +966,12 @@ else ()
             COMMENT "Generating Lua definitions"
             DEPENDS "${CMAKE_SOURCE_DIR}/scripts/make_luals_meta.py"
             DEPFILE "${CMAKE_BINARY_DIR}/docs/plugin-meta.lua.d"
-            COMMAND "${Python3_EXECUTABLE}" "scripts/make_luals_meta.py" --depfile "${CMAKE_BINARY_DIR}/docs/plugin-meta.lua.d" "${panic_on_error}"
+            COMMAND "${Python3_EXECUTABLE}" "scripts/make_luals_meta.py" --depfile "${CMAKE_BINARY_DIR}/docs/plugin-meta.lua.d" ${args}
             OUTPUT ${outputs}
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
             VERBATIM
         )
-        add_custom_target(plugin_definitions ALL DEPENDS "${CMAKE_SOURCE_DIR}/docs/plugin-meta.lua")
+        add_custom_target(plugin_definitions ALL DEPENDS "${outfile}")
         add_dependencies(${LIBRARY_PROJECT} plugin_definitions)
     else ()
         if (FORCE_LUA_DEFINITIONS_GENERATION)
