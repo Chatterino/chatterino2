@@ -11,8 +11,7 @@
 
 namespace chatterino::eventsub::lib {
 
-struct AsISO8601 {
-};
+struct AsISO8601 {};
 
 boost::json::result_for<std::chrono::system_clock::time_point,
                         boost::json::value>::type

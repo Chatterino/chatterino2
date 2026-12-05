@@ -49,20 +49,13 @@ namespace linkparser {
 struct Parsed;
 }  // namespace linkparser
 
-struct SystemMessageTag {
-};
-struct TimeoutMessageTag {
-};
-struct LiveUpdatesUpdateEmoteMessageTag {
-};
-struct LiveUpdatesRemoveEmoteMessageTag {
-};
-struct LiveUpdatesAddEmoteMessageTag {
-};
-struct LiveUpdatesUpdateEmoteSetMessageTag {
-};
-struct ImageUploaderResultTag {
-};
+struct SystemMessageTag {};
+struct TimeoutMessageTag {};
+struct LiveUpdatesUpdateEmoteMessageTag {};
+struct LiveUpdatesRemoveEmoteMessageTag {};
+struct LiveUpdatesAddEmoteMessageTag {};
+struct LiveUpdatesUpdateEmoteSetMessageTag {};
+struct ImageUploaderResultTag {};
 
 // NOLINTBEGIN(readability-identifier-naming)
 const SystemMessageTag systemMessage{};
@@ -259,8 +252,11 @@ private:
         bool hasBits = false;
         bool bitsStacked = false;
         int bitsLeft = 0;
+        bool gigantifiedEmote = false;
     };
     void addEmoji(const EmotePtr &emote);
+    void addTwitchEmote(const EmotePtr &emote, bool trailingSpace,
+                        bool gigantified);
     void addTextOrEmote(TextState &state, QString string);
 
     void addTwitchGif(const QString &id, QStringView originalText);
