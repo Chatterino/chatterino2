@@ -51,6 +51,7 @@ protected:
 private:
     void paintEvent(QPaintEvent *event) override;
     void refresh();
+    void updateFooter();
     /// Builds the moderator menu shown when clicking the menu button.
     std::unique_ptr<QMenu> buildModMenu();
     void tickProgress();
@@ -77,6 +78,7 @@ private:
     QScrollArea *messageScrollArea_ = nullptr;
     QLabel *messageLabel_ = nullptr;
     QLabel *footerLabel_ = nullptr;
+    pajlada::Signals::SignalHolder settingsHolder_;
 
     QTimer *progressTimer_ = nullptr;
     QTimer *autoHideTimer_ = nullptr;

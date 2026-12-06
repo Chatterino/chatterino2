@@ -111,6 +111,18 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     footerRow->addWidget(this->countdownLabel_);
     contentBox->addLayout(footerRow);
 
+    getSettings()->showTimestamps.connect(
+        [this](bool, auto) {
+            this->updateFooter();
+        },
+        this->settingsHolder_, false);
+
+    getSettings()->timestampFormat.connect(
+        [this](const QString &, auto) {
+            this->updateFooter();
+        },
+        this->settingsHolder_, false);
+
     outerBox->addLayout(contentBox);
 
     // 1px bottom border - separates pin widget from the chat view below
@@ -299,12 +311,7 @@ void PinnedMessageWidget::refresh()
     this->messageLabel_->setText(pin->messageText);
     this->updateMessageHeight();
 
-    {
-        const QString sentAt = pin->startsAt.toLocalTime().toString(
-            getSettings()->timestampFormat);
-        this->footerLabel_->setText(u"Sent by %1 \u00B7 %2"_s.arg(
-            pin->sender.formatted(mode).toHtmlEscaped(), sentAt));
-    }
+    this->updateFooter();
 
     this->progressTimer_->stop();
     this->countdownLabel_->hide();
@@ -326,6 +333,31 @@ void PinnedMessageWidget::refresh()
     {
         this->autoHideTimer_->start(30s);
     }
+}
+
+void PinnedMessageWidget::updateFooter()
+{
+    if (!this->channel_)
+    {
+        return;
+    }
+    const auto *pin = this->channel_->getPinnedMessage();
+    if (!pin)
+    {
+        return;
+    }
+
+    const auto mode = static_cast<UsernameDisplayMode>(
+        getSettings()->usernameDisplayMode.getValue());
+
+    QString text =
+        u"Sent by %1"_s.arg(pin->sender.formatted(mode).toHtmlEscaped());
+    if (getSettings()->showTimestamps)
+    {
+        text += u" \u00B7 %1"_s.arg(pin->startsAt.toLocalTime().toString(
+            getSettings()->timestampFormat));
+    }
+    this->footerLabel_->setText(text);
 }
 
 void PinnedMessageWidget::toggleUserPinned()
