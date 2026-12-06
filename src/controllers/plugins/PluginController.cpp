@@ -23,6 +23,7 @@
 #    include "controllers/plugins/api/JSON.hpp"
 #    include "controllers/plugins/api/Menu.hpp"
 #    include "controllers/plugins/api/Message.hpp"
+#    include "controllers/plugins/api/TwitchAccountRef.hpp"
 #    include "controllers/plugins/api/WebSocket.hpp"
 #    include "controllers/plugins/api/WindowManager.hpp"
 #    include "controllers/plugins/LuaAPI.hpp"
@@ -258,6 +259,7 @@ void PluginController::initSol(sol::state_view &lua, Plugin *plugin)
     lua::api::message::createUserType(c2);
     lua::api::images::createUserTypes(c2);
     lua::api::createAccounts(c2);
+    lua::api::TwitchAccountRef::createUserType(c2);
     lua::api::windowmanager::createUserTypes(c2);
     lua::api::datetime::createUserTypes(c2);
     lua::api::menu::createUserType(c2);
