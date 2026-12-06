@@ -10,6 +10,7 @@
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Settings.hpp"
+#include "util/FormatTime.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
 
 #include <QHBoxLayout>
@@ -17,6 +18,7 @@
 #include <QMenu>
 #include <QScrollArea>
 #include <QShowEvent>
+#include <QTimer>
 #include <QVBoxLayout>
 
 using namespace std::chrono_literals;
@@ -34,13 +36,15 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     , messageScrollArea_(new QScrollArea(this))
     , messageLabel_(new QLabel(this))
     , footerLabel_(new QLabel(this))
+    , progressTimer_(new QTimer(this))
+    , autoHideTimer_(new QTimer(this))
 {
     // Header row: "Pinned by <user>"  [⋮]
     this->menuButton_->setScaleIndependentSize(28, 28);
     this->menuButton_->setToolTip(u"Mod options"_s);
     this->menuButton_->setMenu(this->buildModMenu());
     this->menuButton_->hide();
-    this->headerRow()->addWidget(this->menuButton_);
+    this->headerRow_->addWidget(this->menuButton_);
 
     // Message body
     this->messageLabel_->setWordWrap(true);
@@ -64,7 +68,7 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     this->messageScrollArea_->setSizePolicy(QSizePolicy::Expanding,
                                             QSizePolicy::Fixed);
     this->messageScrollArea_->setWidget(this->messageLabel_);
-    this->contentBox()->addWidget(this->messageScrollArea_);
+    this->contentBox_->addWidget(this->messageScrollArea_);
 
     // Footer: [sender · time] ... [countdown]
     auto *footerRow = new QHBoxLayout();
@@ -75,22 +79,37 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     footerRow->addWidget(this->footerLabel_);
     footerRow->addStretch(1);
 
-    footerRow->addWidget(this->countdownLabel());
-    this->contentBox()->addLayout(footerRow);
+    footerRow->addWidget(this->countdownLabel_);
+    this->contentBox_->addLayout(footerRow);
+
+    // Countdown timer (fires every second)
+    this->progressTimer_->setInterval(1s);
+    QObject::connect(this->progressTimer_, &QTimer::timeout, this, [this] {
+        this->tickProgress();
+    });
+
+    // auto-hide timer
+    this->autoHideTimer_->setSingleShot(true);
+    QObject::connect(this->autoHideTimer_, &QTimer::timeout, this, [this] {
+        if (!this->userToggled_)
+        {
+            this->hide();
+        }
+    });
 
     this->scaleChangedEvent(this->scale());
     this->hide();
 }
 
-void PinnedMessageWidget::tickCountdown()
+void PinnedMessageWidget::tickProgress()
 {
     const qint64 nowMs = QDateTime::currentMSecsSinceEpoch();
     const qint64 endsMs = this->pinEndsAt_.toMSecsSinceEpoch();
 
     if (nowMs >= endsMs)
     {
-        this->stopCountdown();
-        this->countdownLabel()->hide();
+        this->progressTimer_->stop();
+        this->countdownLabel_->hide();
         if (this->channel_)
         {
             this->channel_->clearPinnedMessage();
@@ -98,17 +117,10 @@ void PinnedMessageWidget::tickCountdown()
         return;
     }
 
-    this->countdownLabel()->setText(
-        u"\u23F1 %1"_s.arg(formatCountdown(endsMs - nowMs)));
-    this->countdownLabel()->show();
-}
-
-void PinnedMessageWidget::autoHide()
-{
-    if (!this->userToggled_)
-    {
-        this->hide();
-    }
+    const auto remaining = std::chrono::milliseconds(endsMs - nowMs);
+    this->countdownLabel_->setText(
+        u"\u23F1 %1"_s.arg(formatCountdown(remaining)));
+    this->countdownLabel_->show();
 }
 
 void PinnedMessageWidget::setChannel(TwitchChannel *channel)
@@ -116,7 +128,7 @@ void PinnedMessageWidget::setChannel(TwitchChannel *channel)
     this->signalHolder_.clear();
     this->channel_ = channel;
     this->userToggled_ = false;
-    this->stopAutoHide();
+    this->autoHideTimer_->stop();
 
     if (channel)
     {
@@ -189,8 +201,8 @@ void PinnedMessageWidget::refresh()
 {
     if (!this->channel_)
     {
-        this->stopCountdown();
-        this->stopAutoHide();
+        this->progressTimer_->stop();
+        this->autoHideTimer_->stop();
         this->userToggled_ = false;
         this->hide();
         return;
@@ -199,8 +211,8 @@ void PinnedMessageWidget::refresh()
     const auto *pin = this->channel_->getPinnedMessage();
     if (!pin)
     {
-        this->stopCountdown();
-        this->stopAutoHide();
+        this->progressTimer_->stop();
+        this->autoHideTimer_->stop();
         this->userToggled_ = false;
         this->hide();
         return;
@@ -208,7 +220,7 @@ void PinnedMessageWidget::refresh()
 
     const auto mode = static_cast<UsernameDisplayMode>(
         getSettings()->usernameDisplayMode.getValue());
-    this->headerLabel()->setText(u"Pinned by <b>%1</b>"_s.arg(
+    this->headerLabel_->setText(u"Pinned by <b>%1</b>"_s.arg(
         pin->pinnedBy.formatted(mode).toHtmlEscaped()));
 
     this->messageLabel_->setText(pin->messageText);
@@ -221,12 +233,13 @@ void PinnedMessageWidget::refresh()
             pin->sender.formatted(mode).toHtmlEscaped(), sentAt));
     }
 
-    this->stopCountdown();
-    this->countdownLabel()->hide();
+    this->progressTimer_->stop();
+    this->countdownLabel_->hide();
     if (pin->endsAt.has_value() && pin->endsAt->isValid())
     {
         this->pinEndsAt_ = *pin->endsAt;
-        this->startCountdown();
+        this->tickProgress();  // set initial text immediately
+        this->progressTimer_->start();
     }
 
     const bool isMod = this->channel_->hasModRights();
@@ -235,10 +248,10 @@ void PinnedMessageWidget::refresh()
     this->show();
     this->updateMessageHeightIfNeeded();
 
-    this->stopAutoHide();
+    this->autoHideTimer_->stop();
     if (!getSettings()->alwaysShowPinnedMessage && !this->userToggled_)
     {
-        this->startAutoHide(30s);
+        this->autoHideTimer_->start(30s);
     }
 }
 
@@ -247,13 +260,13 @@ void PinnedMessageWidget::toggleUserPinned()
     if (this->isVisible())
     {
         this->userToggled_ = false;
-        this->stopAutoHide();
+        this->autoHideTimer_->stop();
         this->hide();
     }
     else
     {
         this->userToggled_ = true;
-        this->stopAutoHide();
+        this->autoHideTimer_->stop();
         this->show();
         this->updateMessageHeightIfNeeded();
     }

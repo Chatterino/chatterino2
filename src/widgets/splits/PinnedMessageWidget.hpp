@@ -8,6 +8,7 @@
 
 #include <pajlada/signals/signalholder.hpp>
 #include <QDateTime>
+#include <QTimer>
 
 #include <memory>
 
@@ -46,13 +47,11 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
     void scaleChangedEvent(float newScale) override;
 
-    void tickCountdown() override;
-    void autoHide() override;
-
 private:
     void refresh();
     /// Builds the moderator menu shown when clicking the menu button.
     std::unique_ptr<QMenu> buildModMenu();
+    void tickProgress();
     /// Sizes the message scroll area to its wrapped content, capped at the
     /// (scaled) maximum height. A vertical scrollbar appears past the cap.
     void updateMessageHeight();
@@ -75,6 +74,8 @@ private:
     QLabel *messageLabel_ = nullptr;
     QLabel *footerLabel_ = nullptr;
 
+    QTimer *progressTimer_ = nullptr;
+    QTimer *autoHideTimer_ = nullptr;
     /// Scaled cap for the message body.
     int messageMaxHeight_ = 110;
     /// True while user manually pinned the widget.

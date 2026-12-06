@@ -276,4 +276,23 @@ QString formatLongFriendlyDuration(const QDateTime &from, const QDateTime &to)
     return out;
 }
 
+QString formatCountdown(std::chrono::milliseconds remaining)
+{
+    const qint64 remainingMs = remaining.count();
+    const qint64 totalSecs = (remainingMs + 999) / 1000;  // round up
+    const qint64 hours = totalSecs / 3600;
+    const qint64 mins = (totalSecs % 3600) / 60;
+    const qint64 secs = totalSecs % 60;
+
+    if (hours > 0)
+    {
+        return u"%1:%2:%3"_s.arg(hours)
+            .arg(mins, 2, 10, QChar(u'0'))
+            .arg(secs, 2, 10, QChar(u'0'));
+    }
+
+    return u"%1:%2"_s.arg(mins, 2, 10, QChar(u'0'))
+        .arg(secs, 2, 10, QChar(u'0'));
+}
+
 }  // namespace chatterino
