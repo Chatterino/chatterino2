@@ -83,7 +83,7 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     this->contentBox_->addLayout(footerRow);
 
     getSettings()->showTimestamps.connect(
-        [this](bool, auto) {
+t(const &
             this->updateFooter();
         },
         this->settingsHolder_, false);
