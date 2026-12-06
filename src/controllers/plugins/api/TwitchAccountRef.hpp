@@ -20,10 +20,6 @@ class ThisPluginState;
 namespace chatterino::lua::api {
 // NOLINTBEGIN(readability-identifier-naming)
 
-// /**
-//  *
-//  */
-
 /* @lua-fragment
 ---@class c2.TwitchAccount
 c2.TwitchAccount = {}
