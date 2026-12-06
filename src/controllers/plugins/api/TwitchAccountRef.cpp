@@ -5,6 +5,7 @@
 #ifdef CHATTERINO_HAVE_PLUGINS
 #    include "controllers/plugins/api/TwitchAccountRef.hpp"
 
+#    include "controllers/plugins/SolTypes.hpp"  // IWYU pragma: keep
 #    include "util/WeakPtrHelpers.hpp"
 
 #    include <sol/sol.hpp>
