@@ -164,6 +164,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->forceLayoutChannelViewsListener.add(
         settings.removeSpacesBetweenEmotes);
     this->forceLayoutChannelViewsListener.add(settings.emoteScale);
+    this->forceLayoutChannelViewsListener.add(settings.gigantifiedEmoteScale);
     this->forceLayoutChannelViewsListener.add(settings.twitchGifScale);
     this->forceLayoutChannelViewsListener.add(
         settings.hideMessageTimestampsWhenLive);
@@ -520,7 +521,7 @@ void WindowManager::initialize()
         this->mainWindow_->getNotebook().addPage(true);
 
         // TODO: don't create main window if it's a frameless embed
-        if (this->appArgs.isFramelessEmbed)
+        if (this->appArgs.isAnyEmbed())
         {
             this->mainWindow_->hide();
         }
