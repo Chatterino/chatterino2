@@ -849,6 +849,8 @@ set(SOURCE_FILES
         widgets/helper/SearchPopup.hpp
         widgets/helper/SettingsDialogTab.cpp
         widgets/helper/SettingsDialogTab.hpp
+        widgets/helper/SizedNotebook.cpp
+        widgets/helper/SizedNotebook.hpp
         widgets/helper/SvgWidget.cpp
         widgets/helper/SvgWidget.hpp
         widgets/helper/TableStyles.cpp
