@@ -89,7 +89,7 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
         this->settingsHolder_, false);
 
     getSettings()->timestampFormat.connect(
-        [this](const QString &, auto) {
+t(const &
             this->updateFooter();
         },
         this->settingsHolder_, false);
