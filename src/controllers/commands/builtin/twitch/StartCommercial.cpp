@@ -4,11 +4,9 @@
 
 #include "controllers/commands/builtin/twitch/StartCommercial.hpp"
 
-#include "Application.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "providers/twitch/TwitchChannel.hpp"
 
 namespace {
@@ -101,10 +99,8 @@ QString startCommercial(const CommandContext &ctx)
         return "";
     }
 
-    auto user = getApp()->getAccounts()->twitch.getCurrent();
-
     // Avoid Helix calls without Client ID and/or OAuth Token
-    if (user->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You must be logged in to use the /commercial command.");
