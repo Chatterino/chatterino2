@@ -4,11 +4,9 @@
 
 #include "controllers/commands/builtin/twitch/Shoutout.hpp"
 
-#include "Application.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "providers/twitch/TwitchChannel.hpp"
 #include "util/Twitch.hpp"
 
@@ -27,8 +25,7 @@ QString sendShoutout(const CommandContext &ctx)
         return "";
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         channel->addSystemMessage("You must be logged in to send shoutout.");
         return "";
@@ -48,7 +45,8 @@ QString sendShoutout(const CommandContext &ctx)
 
     getHelix()->getUserByName(
         target,
-        [twitchChannel, channel, currentUser](const auto targetUser) {
+        [twitchChannel, channel,
+         currentUser{ctx.executor}](const auto targetUser) {
             getHelix()->sendShoutout(
                 twitchChannel->roomId(), targetUser.id,
                 currentUser->getUserId(),

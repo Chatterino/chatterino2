@@ -4,8 +4,6 @@
 
 #include "controllers/commands/builtin/twitch/ChatSettings.hpp"
 
-#include "Application.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
@@ -104,8 +102,7 @@ namespace chatterino::commands {
 
 QString emoteOnly(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -126,16 +123,15 @@ QString emoteOnly(const CommandContext &ctx)
     }
 
     getHelix()->updateEmoteMode(ctx.twitchChannel->roomId(),
-                                currentUser->getUserId(), true, successCallback,
-                                failureCallback(ctx.channel));
+                                ctx.executor->getUserId(), true,
+                                successCallback, failureCallback(ctx.channel));
 
     return "";
 }
 
 QString emoteOnlyOff(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -154,7 +150,7 @@ QString emoteOnlyOff(const CommandContext &ctx)
     }
 
     getHelix()->updateEmoteMode(ctx.twitchChannel->roomId(),
-                                currentUser->getUserId(), false,
+                                ctx.executor->getUserId(), false,
                                 successCallback, failureCallback(ctx.channel));
 
     return "";
@@ -162,8 +158,7 @@ QString emoteOnlyOff(const CommandContext &ctx)
 
 QString subscribers(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -184,7 +179,7 @@ QString subscribers(const CommandContext &ctx)
     }
 
     getHelix()->updateSubscriberMode(
-        ctx.twitchChannel->roomId(), currentUser->getUserId(), true,
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(), true,
         successCallback, failureCallback(ctx.channel));
 
     return "";
@@ -192,8 +187,7 @@ QString subscribers(const CommandContext &ctx)
 
 QString subscribersOff(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -214,7 +208,7 @@ QString subscribersOff(const CommandContext &ctx)
     }
 
     getHelix()->updateSubscriberMode(
-        ctx.twitchChannel->roomId(), currentUser->getUserId(), false,
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(), false,
         successCallback, failureCallback(ctx.channel));
 
     return "";
@@ -222,8 +216,7 @@ QString subscribersOff(const CommandContext &ctx)
 
 QString slow(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -261,7 +254,7 @@ QString slow(const CommandContext &ctx)
     }
 
     getHelix()->updateSlowMode(ctx.twitchChannel->roomId(),
-                               currentUser->getUserId(), duration,
+                               ctx.executor->getUserId(), duration,
                                successCallback, failureCallback(ctx.channel));
 
     return "";
@@ -269,8 +262,7 @@ QString slow(const CommandContext &ctx)
 
 QString slowOff(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -290,7 +282,7 @@ QString slowOff(const CommandContext &ctx)
     }
 
     getHelix()->updateSlowMode(ctx.twitchChannel->roomId(),
-                               currentUser->getUserId(), std::nullopt,
+                               ctx.executor->getUserId(), std::nullopt,
                                successCallback, failureCallback(ctx.channel));
 
     return "";
@@ -298,8 +290,7 @@ QString slowOff(const CommandContext &ctx)
 
 QString followers(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -338,7 +329,7 @@ QString followers(const CommandContext &ctx)
     }
 
     getHelix()->updateFollowerMode(
-        ctx.twitchChannel->roomId(), currentUser->getUserId(), duration,
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(), duration,
         successCallback, failureCallback(ctx.channel, 60));
 
     return "";
@@ -346,8 +337,7 @@ QString followers(const CommandContext &ctx)
 
 QString followersOff(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -368,7 +358,7 @@ QString followersOff(const CommandContext &ctx)
     }
 
     getHelix()->updateFollowerMode(
-        ctx.twitchChannel->roomId(), currentUser->getUserId(), std::nullopt,
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(), std::nullopt,
         successCallback, failureCallback(ctx.channel));
 
     return "";
@@ -376,8 +366,7 @@ QString followersOff(const CommandContext &ctx)
 
 QString uniqueChat(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -398,7 +387,7 @@ QString uniqueChat(const CommandContext &ctx)
     }
 
     getHelix()->updateUniqueChatMode(
-        ctx.twitchChannel->roomId(), currentUser->getUserId(), true,
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(), true,
         successCallback, failureCallback(ctx.channel));
 
     return "";
@@ -406,8 +395,7 @@ QString uniqueChat(const CommandContext &ctx)
 
 QString uniqueChatOff(const CommandContext &ctx)
 {
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(P_NOT_LOGGED_IN);
         return "";
@@ -427,7 +415,7 @@ QString uniqueChatOff(const CommandContext &ctx)
     }
 
     getHelix()->updateUniqueChatMode(
-        ctx.twitchChannel->roomId(), currentUser->getUserId(), false,
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(), false,
         successCallback, failureCallback(ctx.channel));
 
     return "";
