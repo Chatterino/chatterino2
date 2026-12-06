@@ -83,30 +83,16 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     this->contentBox_->addLayout(footerRow);
 
     getSettings()->showTimestamps.connect(
-t(const &
+        [this] {
             this->updateFooter();
         },
         this->settingsHolder_, false);
 
     getSettings()->timestampFormat.connect(
-t(const &
+        [this] {
             this->updateFooter();
         },
         this->settingsHolder_, false);
-
-    outerBox->addLayout(contentBox);
-
-    // 1px bottom border - separates pin widget from the chat view below
-    auto *bottomBorder = new QWidget(this);
-    bottomBorder->setFixedHeight(1);
-    bottomBorder->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    bottomBorder->setAutoFillBackground(true);
-    {
-        QPalette pal = bottomBorder->palette();
-        pal.setColor(QPalette::Window, pal.color(QPalette::Mid));
-        bottomBorder->setPalette(pal);
-    }
-    outerBox->addWidget(bottomBorder);
 
     // Countdown timer (fires every second)
     this->progressTimer_->setInterval(1s);
