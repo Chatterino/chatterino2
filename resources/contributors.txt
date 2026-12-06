@@ -115,5 +115,6 @@ voiceofgrog | https://github.com/voiceofgrog |
 Iore | https://github.com/3r01 | :/avatars/iore.png
 CatQuery | https://github.com/cqttv | :/avatars/catquery.png
 Zhynks | https://github.com/karigah | :/avatars/zhynks.png
+aelthorn | https://github.com/wspyams | :/avatars/aelthorn.png
 
 # Add yourself to the list above this comment
