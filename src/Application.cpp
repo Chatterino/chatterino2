@@ -6,6 +6,7 @@
 
 #include "common/Args.hpp"
 #include "common/Channel.hpp"
+#include "common/Modes.hpp"
 #include "common/Version.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/Command.hpp"
@@ -152,9 +153,11 @@ IApplication::~IApplication()
 // to each other
 
 Application::Application(Settings &_settings, const Paths &paths,
-                         const Args &_args, Updates &_updates)
+                         const Args &_args, const Modes &modes,
+                         Updates &_updates)
     : paths_(paths)
     , args_(_args)
+    , modes_(modes)
     , themes(new Theme(paths))
     , fonts(new Fonts(_settings))
     , logging(new Logging(_settings))
@@ -211,11 +214,11 @@ void Application::initialize(Settings &settings, const Paths &paths)
     assert(!this->initialized);
 
     // Show changelog
-    if (!this->args_.isFramelessEmbed &&
+    if (!this->args_.isAnyEmbed() &&
         getSettings()->currentVersion.getValue() != "" &&
         getSettings()->currentVersion.getValue() != CHATTERINO_VERSION)
     {
-        auto *box = new QMessageBox(QMessageBox::Information, "Chatterino 2",
+        auto *box = new QMessageBox(QMessageBox::Information, "Chatterino",
                                     "Show changelog?",
                                     QMessageBox::Yes | QMessageBox::No);
         box->setAttribute(Qt::WA_DeleteOnClose);
@@ -226,7 +229,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
         }
     }
 
-    if (!this->args_.isFramelessEmbed)
+    if (!this->args_.isAnyEmbed())
     {
         getSettings()->currentVersion.setValue(CHATTERINO_VERSION);
     }
@@ -259,7 +262,7 @@ void Application::initialize(Settings &settings, const Paths &paths)
     // Show crash message.
     // On Windows, the crash message was already shown.
 #ifndef Q_OS_WIN
-    if (!this->args_.isFramelessEmbed && this->args_.crashRecovery)
+    if (!this->args_.isAnyEmbed() && this->args_.crashRecovery)
     {
         if (auto *selected =
                 this->windows->getMainWindow().getNotebook().getSelectedPage())
@@ -281,9 +284,9 @@ void Application::initialize(Settings &settings, const Paths &paths)
     }
 #endif
 
-    if (!this->args_.isFramelessEmbed)
+    if (!this->args_.isAnyEmbed())
     {
-        this->initNm(paths);
+        this->initNm(this->modes_, paths);
     }
 
     this->twitch->initEventAPIs(this->bttvLiveUpdates.get(),
@@ -294,32 +297,21 @@ void Application::initialize(Settings &settings, const Paths &paths)
     this->initialized = true;
 }
 
-int Application::run()
+void Application::connect()
 {
     assert(this->initialized);
 
     this->twitch->connect();
+}
 
-    if (!this->args_.isFramelessEmbed)
+int Application::run()
+{
+    this->connect();
+
+    if (!this->args_.isAnyEmbed())
     {
         this->windows->getMainWindow().show();
     }
-
-    getSettings()->enableBTTVChannelEmotes.connect(
-        [this] {
-            this->twitch->reloadAllBTTVChannelEmotes();
-        },
-        false);
-    getSettings()->enableFFZChannelEmotes.connect(
-        [this] {
-            this->twitch->reloadAllFFZChannelEmotes();
-        },
-        false);
-    getSettings()->enableSevenTVChannelEmotes.connect(
-        [this] {
-            this->twitch->reloadAllSevenTVChannelEmotes();
-        },
-        false);
 
     return QApplication::exec();
 }
@@ -667,12 +659,13 @@ void Application::stop()
     STOPPED.store(true);
 }
 
-void Application::initNm(const Paths &paths)
+void Application::initNm(const Modes &modes, const Paths &paths)
 {
+    (void)modes;
     (void)paths;
 
 #if defined QT_NO_DEBUG || defined CHATTERINO_DEBUG_NM
-    registerNmHost(paths);
+    registerNmHost(modes, paths);
     this->nmServer->start();
 #endif
 }

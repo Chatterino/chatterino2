@@ -25,6 +25,9 @@
 #include <QJsonObject>
 #include <QJsonValue>
 
+#include <memory>
+#include <utility>
+
 #ifdef CHATTERINO_WITH_PRIVATE_QT_API
 #    include <QtGui/private/qtextengine_p.h>
 #endif
@@ -106,9 +109,24 @@ void MessageElement::addFlags(MessageElementFlags flags)
     this->flags_.set(flags);
 }
 
+void MessageElement::cloneFrom(const MessageElement &source)
+{
+    this->link_ = source.link_;
+    this->tooltip_ = source.tooltip_;
+    this->flags_ = source.flags_;
+    this->trailingSpace = source.trailingSpace;
+    this->exhaustiveFlags = source.exhaustiveFlags;
+}
+
+bool MessageElement::matchesFlags(MessageElementFlags contextFlags) const
+{
+    return this->exhaustiveFlags ? contextFlags.hasAll(this->getFlags())
+                                 : contextFlags.hasAny(this->getFlags());
+}
+
 QJsonObject MessageElement::toJson() const
 {
-    return {
+    QJsonObject msg{
         {"trailingSpace"_L1, this->trailingSpace},
         {
             "link"_L1,
@@ -120,6 +138,13 @@ QJsonObject MessageElement::toJson() const
         {"tooltip"_L1, this->tooltip_},
         {"flags"_L1, qmagicenum::enumFlagsName(this->flags_.value())},
     };
+
+    if (this->exhaustiveFlags)
+    {
+        msg["exhaustiveFlags"_L1] = this->exhaustiveFlags;
+    }
+
+    return msg;
 }
 
 // IMAGE
@@ -127,12 +152,13 @@ ImageElement::ImageElement(ImagePtr image, MessageElementFlags flags)
     : MessageElement(flags)
     , image_(std::move(image))
 {
+    assert(image_ != nullptr);
 }
 
 void ImageElement::addToContainer(MessageLayoutContainer &container,
                                   const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         container.addElement(new ImageLayoutElement(
             *this, this->image_, this->image_->size() * container.getScale()));
@@ -158,6 +184,13 @@ std::string_view ImageElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> ImageElement::clone() const
+{
+    auto im = std::make_unique<ImageElement>(this->image_, this->getFlags());
+    im->cloneFrom(*this);
+    return im;
+}
+
 CircularImageElement::CircularImageElement(ImagePtr image, int padding,
                                            QColor background,
                                            MessageElementFlags flags)
@@ -171,7 +204,7 @@ CircularImageElement::CircularImageElement(ImagePtr image, int padding,
 void CircularImageElement::addToContainer(MessageLayoutContainer &container,
                                           const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         auto imgSize = QSize(this->image_->width(), this->image_->height()) *
                        container.getScale();
@@ -197,6 +230,14 @@ std::string_view CircularImageElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> CircularImageElement::clone() const
+{
+    auto im = std::make_unique<CircularImageElement>(
+        this->image_, this->padding(), this->background(), this->getFlags());
+    im->cloneFrom(*this);
+    return im;
+}
+
 // EMOTE
 EmoteElement::EmoteElement(const EmotePtr &emote, MessageElementFlags flags,
                            const MessageColor &textElementColor)
@@ -212,6 +253,12 @@ EmotePtr EmoteElement::getEmote() const
     return this->emote_;
 }
 
+EmoteElement *EmoteElement::setGigantified(bool gigantified)
+{
+    this->gigantified_ = gigantified;
+    return this;
+}
+
 void EmoteElement::addToContainer(MessageLayoutContainer &container,
                                   const MessageLayoutContext &ctx)
 {
@@ -222,8 +269,11 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
 
     if (ctx.flags.has(MessageElementFlag::EmoteImage))
     {
-        auto image =
-            this->emote_->images.getImageOrLoaded(container.getImageScale());
+        const auto gigantifiedScale =
+            this->gigantified_ ? getSettings()->gigantifiedEmoteScale.getValue()
+                               : 1.F;
+        auto image = this->emote_->images.getImageOrLoaded(
+            container.getImageScale() * gigantifiedScale);
 
         if (image->isEmpty())
         {
@@ -234,6 +284,11 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
             auto emoteScale = getSettings()->emoteScale.getValue();
 
             auto size = image->size() * container.getScale() * emoteScale;
+
+            if (this->gigantified_)
+            {
+                size *= gigantifiedScale;
+            }
 
             container.addElement(this->makeImageLayoutElement(image, size));
             return;
@@ -281,6 +336,10 @@ QJsonObject EmoteElement::toJson() const
     {
         base["text"_L1] = this->textElement_->toJson();
     }
+    if (this->gigantified_)
+    {
+        base["gigantified"_L1] = true;
+    }
 
     return base;
 }
@@ -298,6 +357,15 @@ EmotePtr EmoteElement::emote() const
 MessageColor EmoteElement::textElementColor() const
 {
     return this->textColor_;
+}
+
+std::unique_ptr<MessageElement> EmoteElement::clone() const
+{
+    auto elem = std::make_unique<EmoteElement>(this->emote_, this->getFlags(),
+                                               this->textColor_);
+    elem->gigantified_ = this->gigantified_;
+    elem->cloneFrom(*this);
+    return elem;
 }
 
 LayeredEmoteElement::LayeredEmoteElement(
@@ -319,7 +387,7 @@ void LayeredEmoteElement::addEmoteLayer(const LayeredEmoteElement::Emote &emote)
 void LayeredEmoteElement::addToContainer(MessageLayoutContainer &container,
                                          const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         if (ctx.flags.has(MessageElementFlag::EmoteImage))
         {
@@ -505,6 +573,15 @@ MessageColor LayeredEmoteElement::textElementColor() const
     return this->textElementColor_;
 }
 
+std::unique_ptr<MessageElement> LayeredEmoteElement::clone() const
+{
+    std::vector<Emote> emotesCopy = this->emotes_;
+    auto elem = std::make_unique<LayeredEmoteElement>(
+        std::move(emotesCopy), this->getFlags(), this->textElementColor_);
+    elem->cloneFrom(*this);
+    return elem;
+}
+
 // BADGE
 BadgeElement::BadgeElement(const EmotePtr &emote, MessageElementFlags flags)
     : MessageElement(flags)
@@ -516,7 +593,7 @@ BadgeElement::BadgeElement(const EmotePtr &emote, MessageElementFlags flags)
 void BadgeElement::addToContainer(MessageLayoutContainer &container,
                                   const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         auto image =
             this->emote_->images.getImageOrLoaded(container.getImageScale());
@@ -556,6 +633,12 @@ std::string_view BadgeElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
+std::unique_ptr<MessageElement> BadgeElement::clone() const
+{
+    auto elem = std::make_unique<BadgeElement>(this->emote_, this->getFlags());
+    elem->cloneFrom(*this);
+    return elem;
+}
 
 EmotePtr BadgeElement::emote() const
 {
@@ -593,6 +676,14 @@ std::string_view ModBadgeElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> ModBadgeElement::clone() const
+{
+    auto elem =
+        std::make_unique<ModBadgeElement>(this->getEmote(), this->getFlags());
+    elem->cloneFrom(*this);
+    return elem;
+}
+
 // VIP BADGE
 VipBadgeElement::VipBadgeElement(const EmotePtr &data,
                                  MessageElementFlags flags_)
@@ -619,6 +710,13 @@ QJsonObject VipBadgeElement::toJson() const
 std::string_view VipBadgeElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
+}
+std::unique_ptr<MessageElement> VipBadgeElement::clone() const
+{
+    auto elem =
+        std::make_unique<VipBadgeElement>(this->getEmote(), this->getFlags());
+    elem->cloneFrom(*this);
+    return elem;
 }
 
 // FFZ Badge
@@ -657,6 +755,14 @@ QColor FfzBadgeElement::getColor() const
     return this->color;
 }
 
+std::unique_ptr<MessageElement> FfzBadgeElement::clone() const
+{
+    auto elem = std::make_unique<FfzBadgeElement>(
+        this->getEmote(), this->getFlags(), this->color);
+    elem->cloneFrom(*this);
+    return elem;
+}
+
 // TEXT
 TextElement::TextElement(const QString &text, MessageElementFlags flags,
                          const MessageColor &color, FontStyle style)
@@ -667,13 +773,22 @@ TextElement::TextElement(const QString &text, MessageElementFlags flags,
     this->words_ = text.split(' ');
     // fourtf: add logic to store multiple spaces after message
 }
+TextElement::TextElement(TextElement::CloneConstructorTag /*hack*/,
+                         QStringList words, MessageElementFlags flags,
+                         const MessageColor &color, FontStyle style)
+    : MessageElement(flags)
+    , words_(std::move(words))
+    , color_(color)
+    , style_(style)
+{
+}
 
 void TextElement::addToContainer(MessageLayoutContainer &container,
                                  const MessageLayoutContext &ctx)
 {
     auto *app = getApp();
 
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         auto metrics =
             app->getFonts()->getFontMetrics(this->style_, container.getScale());
@@ -897,6 +1012,15 @@ std::string_view TextElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
+std::unique_ptr<MessageElement> TextElement::clone() const
+{
+    auto elem = std::make_unique<TextElement>(
+        TextElement::CloneConstructorTag{}, this->words_, this->getFlags(),
+        this->color_, this->style_);
+
+    elem->cloneFrom(*this);
+    return elem;
+}
 
 SingleLineTextElement::SingleLineTextElement(const QString &text,
                                              MessageElementFlags flags,
@@ -908,13 +1032,22 @@ SingleLineTextElement::SingleLineTextElement(const QString &text,
     , words_(text.split(' '))
 {
 }
+SingleLineTextElement::SingleLineTextElement(
+    SingleLineTextElement::CloneConstructorTag /*hack*/, QStringList words,
+    MessageElementFlags flags, const MessageColor &color, FontStyle style)
+    : MessageElement(flags)
+    , color_(color)
+    , style_(style)
+    , words_(std::move(words))
+{
+}
 
 void SingleLineTextElement::addToContainer(MessageLayoutContainer &container,
                                            const MessageLayoutContext &ctx)
 {
     auto *app = getApp();
 
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         auto metrics =
             app->getFonts()->getFontMetrics(this->style_, container.getScale());
@@ -1039,6 +1172,16 @@ std::string_view SingleLineTextElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> SingleLineTextElement::clone() const
+{
+    auto elem = std::make_unique<SingleLineTextElement>(
+        SingleLineTextElement::CloneConstructorTag{}, this->words_,
+        this->getFlags(), this->color_, this->style_);
+
+    elem->cloneFrom(*this);
+    return elem;
+}
+
 LinkElement::LinkElement(const Parsed &parsed, const QString &fullUrl,
                          MessageElementFlags flags, const MessageColor &color,
                          FontStyle style)
@@ -1048,6 +1191,21 @@ LinkElement::LinkElement(const Parsed &parsed, const QString &fullUrl,
     , original_({parsed.original})
 {
     this->setTooltip(parsed.original);
+}
+
+LinkElement::LinkElement(TextElement::CloneConstructorTag /*hack*/,
+                         QStringList lowercase, QStringList original,
+                         const QString &fullUrl, MessageElementFlags flags,
+                         const MessageColor &color, FontStyle style)
+    : TextElement({}, flags, color, style)
+    , linkInfo_(fullUrl)
+    , lowercase_(std::move(lowercase))
+    , original_(std::move(original))
+{
+    if (!this->original_.isEmpty())
+    {
+        this->setTooltip(this->original_.at(0));
+    }
 }
 
 void LinkElement::addToContainer(MessageLayoutContainer &container,
@@ -1079,11 +1237,35 @@ std::string_view LinkElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> LinkElement::clone() const
+{
+    auto elem = std::make_unique<LinkElement>(
+        LinkElement::CloneConstructorTag{}, this->lowercase_, this->original_,
+        this->linkInfo_.originalUrl(), this->getFlags(), this->color_,
+        this->style_);
+
+    elem->cloneFrom(*this);
+    return elem;
+}
+
 MentionElement::MentionElement(const QString &displayName, QString loginName_,
-                               MessageColor fallbackColor_,
-                               MessageColor userColor_)
-    : TextElement(displayName,
-                  {MessageElementFlag::Text, MessageElementFlag::Mention})
+                               const MessageColor &fallbackColor_,
+                               const MessageColor &userColor_,
+                               MessageElementFlags messageFlags)
+    : TextElement(displayName, messageFlags)
+    , fallbackColor_(fallbackColor_)
+    , userColor_(userColor_)
+    , userLoginName_(std::move(loginName_))
+{
+}
+
+MentionElement::MentionElement(TextElement::CloneConstructorTag /* hack */,
+                               QStringList words, QString loginName_,
+                               const MessageColor &fallbackColor_,
+                               const MessageColor &userColor_,
+                               MessageElementFlags messageFlags)
+    : TextElement(MentionElement::CloneConstructorTag{}, std::move(words),
+                  messageFlags)
     , fallbackColor_(fallbackColor_)
     , userColor_(userColor_)
     , userLoginName_(std::move(loginName_))
@@ -1092,7 +1274,8 @@ MentionElement::MentionElement(const QString &displayName, QString loginName_,
 
 template <typename>
 MentionElement::MentionElement(const QString &displayName, QString loginName_,
-                               MessageColor fallbackColor_, QColor userColor_)
+                               const MessageColor &fallbackColor_,
+                               QColor userColor_)
     : TextElement(displayName,
                   {MessageElementFlag::Text, MessageElementFlag::Mention})
     , fallbackColor_(fallbackColor_)
@@ -1103,7 +1286,7 @@ MentionElement::MentionElement(const QString &displayName, QString loginName_,
 
 template MentionElement::MentionElement(const QString &displayName,
                                         QString loginName_,
-                                        MessageColor fallbackColor_,
+                                        const MessageColor &fallbackColor_,
                                         QColor userColor_);
 
 void MentionElement::addToContainer(MessageLayoutContainer &container,
@@ -1166,6 +1349,18 @@ std::string_view MentionElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> MentionElement::clone() const
+{
+    auto elem = std::make_unique<MentionElement>(
+        TextElement::CloneConstructorTag{}, this->words_, this->userLoginName_,
+        this->fallbackColor_, this->userColor_, this->getFlags());
+
+    elem->setTooltip(this->getTooltip());
+    elem->setTrailingSpace(this->hasTrailingSpace());
+    elem->exhaustiveFlags = this->exhaustiveFlags;
+    return elem;
+}
+
 // TIMESTAMP
 TimestampElement::TimestampElement()
     : TimestampElement(getApp()->isTest() ? QTime::fromMSecsSinceStartOfDay(0)
@@ -1181,10 +1376,28 @@ TimestampElement::TimestampElement(QTime time)
     assert(this->element_ != nullptr);
 }
 
+TimestampElement::TimestampElement(QTime time,
+                                   const MessageElementFlags extraFlags)
+    : MessageElement(extraFlags | MessageElementFlag::Timestamp)
+    , time_(time)
+    , element_(this->formatTime(time))
+{
+    assert(this->element_ != nullptr);
+}
+
+TimestampElement::TimestampElement(TimestampElement::CloneConstructorTag,
+                                   QTime time, const MessageElementFlags flags)
+    : MessageElement(flags)
+    , time_(time)
+    , element_(this->formatTime(time))
+{
+    assert(this->element_ != nullptr);
+}
+
 void TimestampElement::addToContainer(MessageLayoutContainer &container,
                                       const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         this->setTooltip(this->getTooltip());
         if (getSettings()->timestampFormat != this->format_)
@@ -1203,9 +1416,8 @@ TextElement *TimestampElement::formatTime(const QTime &time)
 
     QString format = locale.toString(time, getSettings()->timestampFormat);
 
-    auto *text =
-        new TextElement(format, MessageElementFlag::Timestamp,
-                        MessageColor::System, FontStyle::TimestampMedium);
+    auto *text = new TextElement(format, this->getFlags(), MessageColor::System,
+                                 FontStyle::TimestampMedium);
     text->setLink(this->getLink());
     text->setTooltip(this->getTooltip());
     return text;
@@ -1232,6 +1444,14 @@ QJsonObject TimestampElement::toJson() const
 std::string_view TimestampElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
+}
+
+std::unique_ptr<MessageElement> TimestampElement::clone() const
+{
+    auto elem = std::make_unique<TimestampElement>(
+        TimestampElement::CloneConstructorTag{}, this->time_, this->getFlags());
+    elem->cloneFrom(*this);
+    return elem;
 }
 
 // TWITCH MODERATION
@@ -1283,6 +1503,13 @@ std::string_view TwitchModerationElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> TwitchModerationElement::clone() const
+{
+    auto elem = std::make_unique<TwitchModerationElement>();
+    elem->cloneFrom(*this);
+    return elem;
+}
+
 LinebreakElement::LinebreakElement(MessageElementFlags flags)
     : MessageElement(flags)
 {
@@ -1291,7 +1518,7 @@ LinebreakElement::LinebreakElement(MessageElementFlags flags)
 void LinebreakElement::addToContainer(MessageLayoutContainer &container,
                                       const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         container.breakLine();
     }
@@ -1310,17 +1537,27 @@ std::string_view LinebreakElement::type() const
     return std::remove_pointer_t<decltype(this)>::TYPE;
 }
 
+std::unique_ptr<MessageElement> LinebreakElement::clone() const
+{
+    auto elem = std::make_unique<LinebreakElement>(this->getFlags());
+    elem->setTrailingSpace(this->hasTrailingSpace());
+    elem->exhaustiveFlags = this->exhaustiveFlags;
+    return elem;
+}
+
 ScalingImageElement::ScalingImageElement(ImageSet images,
-                                         MessageElementFlags flags)
+                                         MessageElementFlags flags,
+                                         QString copyText)
     : MessageElement(flags)
     , images_(std::move(images))
+    , copyText_(std::move(copyText))
 {
 }
 
 void ScalingImageElement::addToContainer(MessageLayoutContainer &container,
                                          const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         const auto &image =
             this->images_.getImageOrLoaded(container.getImageScale());
@@ -1339,6 +1576,11 @@ const ImageSet &ScalingImageElement::images() const
     return this->images_;
 }
 
+const QString &ScalingImageElement::copyText() const
+{
+    return this->copyText_;
+}
+
 QJsonObject ScalingImageElement::toJson() const
 {
     auto base = MessageElement::toJson();
@@ -1351,6 +1593,53 @@ QJsonObject ScalingImageElement::toJson() const
 std::string_view ScalingImageElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
+}
+std::unique_ptr<MessageElement> ScalingImageElement::clone() const
+{
+    auto elem = std::make_unique<ScalingImageElement>(
+        this->images_, this->getFlags(), this->copyText_);
+    elem->cloneFrom(*this);
+    return elem;
+}
+
+TwitchGifElement::TwitchGifElement(ImageSet images, QString copyText)
+    : ScalingImageElement(std::move(images), MessageElementFlag::TwitchGif,
+                          std::move(copyText))
+{
+}
+
+void TwitchGifElement::addToContainer(MessageLayoutContainer &container,
+                                      const MessageLayoutContext &ctx)
+{
+    if (!this->matchesFlags(ctx.flags))
+    {
+        return;
+    }
+
+    const auto scale = getSettings()->twitchGifScale.getValue();
+    const auto &image =
+        this->images().getImageOrLoaded(container.getImageScale() * scale);
+    if (image->isEmpty())
+    {
+        return;
+    }
+
+    auto size = image->size() * container.getScale() * scale;
+    // Scale down to fit within the split
+    if (size.width() > container.remainingWidth())
+    {
+        size *= container.remainingWidth() / size.width();
+    }
+
+    container.addElement(new ImageLayoutElement(*this, image, size));
+}
+
+std::unique_ptr<MessageElement> TwitchGifElement::clone() const
+{
+    auto elem =
+        std::make_unique<TwitchGifElement>(this->images(), this->copyText());
+    elem->cloneFrom(*this);
+    return elem;
 }
 
 ReplyCurveElement::ReplyCurveElement()
@@ -1366,7 +1655,7 @@ void ReplyCurveElement::addToContainer(MessageLayoutContainer &container,
     static const int radius = 6;         // Radius of the top left corner
     static const int margin = 2;         // Top/Left/Bottom margin
 
-    if (ctx.flags.hasAny(this->getFlags()))
+    if (this->matchesFlags(ctx.flags))
     {
         float scale = container.getScale();
         container.addElement(
@@ -1386,6 +1675,13 @@ QJsonObject ReplyCurveElement::toJson() const
 std::string_view ReplyCurveElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
+}
+
+std::unique_ptr<MessageElement> ReplyCurveElement::clone() const
+{
+    auto elem = std::make_unique<ReplyCurveElement>();
+    elem->setTrailingSpace(this->hasTrailingSpace());
+    return elem;
 }
 
 }  // namespace chatterino

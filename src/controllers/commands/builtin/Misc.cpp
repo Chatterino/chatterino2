@@ -6,7 +6,6 @@
 
 #include "Application.hpp"
 #include "common/Channel.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/userdata/UserDataController.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -258,7 +257,7 @@ QString marker(const CommandContext &ctx)
     }
 
     // Avoid Helix calls without Client ID and/or OAuth Token
-    if (getApp()->getAccounts()->twitch.getCurrent()->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You need to be logged in to create stream markers!");
@@ -340,15 +339,15 @@ QString streamlink(const CommandContext &ctx)
         else
         {
             ctx.channel->addSystemMessage(
-                "/streamlink [channel]. Open specified Twitch channel in "
-                "streamlink. If no channel argument is specified, open the "
+                "/streamlink [channel/URL]. Open specified Twitch channel or "
+                "URL in streamlink. If no argument is specified, open the "
                 "current Twitch channel instead.");
             return "";
         }
     }
 
     stripChannelName(target);
-    openStreamlinkForChannel(target);
+    openStreamlinkForChannelOrUrl(target);
 
     return "";
 }

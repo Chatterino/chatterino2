@@ -24,6 +24,7 @@
 #include <QWheelEvent>
 #include <QWidget>
 
+#include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -57,6 +58,11 @@ enum class PauseReason {
     Selection,
     DoubleClick,
     KeyboardModifier,
+};
+
+enum class ReplyTargetDirection : std::uint8_t {
+    Older,
+    Newer,
 };
 
 enum class FromTwitchLinkOpenChannelIn {
@@ -132,6 +138,16 @@ public:
      */
     bool scrollToMessageId(const QString &id);
 
+    /// Navigate to the next replyable message in `direction`.
+    ///
+    /// This is used for hotkey navigation. It sets the normal reply target and
+    /// also tracks it for the navigation outline and scrolling.
+    void navigateReplyTarget(const MessagePtr &current,
+                             ReplyTargetDirection direction);
+
+    /// Clear the outline and scrolling state used by reply hotkey navigation.
+    void clearReplyNavigationTarget();
+
     /// Pausing
     bool pausable() const;
     void setPausable(bool value);
@@ -181,9 +197,16 @@ public:
     /// Checks if this view has a #sourceChannel
     bool hasSourceChannel() const;
 
+    /// The platform channel this view derives its messages from.
+    ///
+    /// The currently active non-virtual source channel. In case of nested
+    /// views, this uses the #sourceChannel(), otherwise it uses the
+    /// #underlyingChannel().
+    ChannelPtr effectiveSourceChannel() const;
+
     std::vector<MessageLayoutPtr> &getMessagesSnapshot();
 
-    void queueLayout();
+    void queueLayout(bool disableAnimation = false);
     void invalidateBuffers();
 
     void clearMessages();
@@ -216,6 +239,8 @@ public:
 
     Scrollbar *scrollbar();
 
+    Split *findParentSplit() const;
+
     using ChannelViewID = std::size_t;
     ///
     /// \brief Get the ID of this ChannelView
@@ -228,9 +253,14 @@ public:
     pajlada::Signals::NoArgSignal selectionChanged;
     pajlada::Signals::Signal<HighlightState> tabHighlightRequested;
     pajlada::Signals::NoArgSignal liveStatusChanged;
-    pajlada::Signals::Signal<const Link &> linkClicked;
+    pajlada::Signals::Signal<const MessageLayoutElement *,
+                             Qt::KeyboardModifiers>
+        elementClicked;
+    pajlada::Signals::Signal<const Link &, Qt::KeyboardModifiers> linkClicked;
     pajlada::Signals::Signal<QString, FromTwitchLinkOpenChannelIn>
         openChannelIn;
+    pajlada::Signals::Signal<QMenu *, const MessageLayoutElement *>
+        messageMenuCreated;
 
     /// This signal fires when a message passed filters and was added to the channel view
     Q_SIGNAL void messageAddedToChannel(MessagePtr &message);
@@ -265,8 +295,7 @@ protected:
                          QPointF &relativePos, int &index);
 
 private:
-    struct InternalCtor {
-    };
+    struct InternalCtor {};
 
     ChannelView(InternalCtor tag, QWidget *parent, Split *split,
                 Context context, size_t messagesLimit);
@@ -284,10 +313,36 @@ private:
     void messagesUpdated();
 
     void performLayout(bool causedByScrollbar = false,
-                       bool causedByShow = false);
+                       bool disableAnimation = false);
     void layoutVisibleMessages(const std::vector<MessageLayoutPtr> &messages);
     void updateScrollbar(const std::vector<MessageLayoutPtr> &messages,
-                         bool causedByScrollbar, bool causedByShow);
+                         bool causedByScrollbar, bool disableAnimation);
+
+    /// Return the scroll position which places the bottom of the target at the
+    /// bottom of the visible message area.
+    qreal scrollPositionForReplyTarget(
+        const std::vector<MessageLayoutPtr> &messages, size_t targetIndex,
+        int visibleHeight);
+
+    /// Set the target used by reply hotkey navigation.
+    ///
+    /// Clearing the target returns to the bottom if navigation started there
+    /// and the user has not scrolled away.
+    void setReplyNavigationTarget(const MessagePtr &target);
+
+    /// Queue scrolling until drawing has finished.
+    ///
+    /// The scroll is cancelled if the target or scrollbar changes first.
+    void queueReplyNavigationTargetScroll(qreal position);
+
+    /// Update reply navigation after the scrollbar changes.
+    ///
+    /// This cancels any queued reveal and records whether cancelling should
+    /// return to the bottom.
+    void updateReplyNavigationScrollState();
+
+    void updateScrollbarLastMessageMarker(
+        const std::vector<MessageLayoutPtr> &messages);
 
     void drawMessages(QPainter &painter, const QRect &area);
     void setSelection(const SelectionItem &start, const SelectionItem &end);
@@ -303,8 +358,9 @@ private:
                                     const MessageLayoutPtr &layout);
     void addTwitchLinkContextMenuItems(
         QMenu *menu, const MessageLayoutElement *hoveredElement);
-    void addCommandExecutionContextMenuItems(QMenu *menu,
-                                             const MessageLayoutPtr &layout);
+    void addCommandExecutionContextMenuItems(
+        QMenu *menu, const MessageLayoutElement *hoveredElement,
+        const MessageLayoutPtr &layout);
 
     int getLayoutWidth() const;
     void updatePauses();
@@ -417,6 +473,12 @@ private:
     QPointF lastMiddlePressPosition_;
     QPointF currentMousePosition_;
     QTimer scrollTimer_;
+
+    MessagePtr replyNavigationTarget_;
+    bool returnToLatestMessagesAfterReplyNavigation_ = false;
+    bool revealReplyNavigationTarget_ = false;
+    size_t replyNavigationRevealGeneration_ = 0;
+    bool scrollingToReplyNavigationTarget_ = false;
 
     // We're only interested in the pointer, not the contents
     MessageLayout *highlightedMessage_ = nullptr;

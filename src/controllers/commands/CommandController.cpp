@@ -20,6 +20,7 @@
 #include "controllers/commands/builtin/twitch/GetModerators.hpp"
 #include "controllers/commands/builtin/twitch/GetVIPs.hpp"
 #include "controllers/commands/builtin/twitch/LowTrust.hpp"
+#include "controllers/commands/builtin/twitch/Pin.hpp"
 #include "controllers/commands/builtin/twitch/Poll.hpp"
 #include "controllers/commands/builtin/twitch/Prediction.hpp"
 #include "controllers/commands/builtin/twitch/Raid.hpp"
@@ -265,6 +266,7 @@ const std::unordered_map<QString, VariableReplacer> COMMAND_VARS{
     },
     // variables used in mod buttons and the like, these make no sense in normal commands, so they are left empty
     {"input.text", NO_OP_PLACEHOLDER},
+    {"element.copytext", NO_OP_PLACEHOLDER},
 };
 
 }  // namespace
@@ -512,9 +514,14 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/cancelprediction", &commands::cancelPrediction);
     this->registerCommand("/completeprediction", &commands::completePrediction);
 
+    this->registerCommand("/pin", &commands::pin);
+    this->registerCommand("/unpin", &commands::unpin);
+
     this->registerCommand("/c2-set-logging-rules", &commands::setLoggingRules);
     this->registerCommand("/c2-theme-autoreload", &commands::toggleThemeReload);
 }
+
+CommandController::~CommandController() = default;
 
 void CommandController::save()
 {
@@ -576,9 +583,11 @@ QString CommandController::execCommand(const QString &textNoEmoji,
                     std::get_if<CommandFunctionWithContext>(&it->second))
             {
                 CommandContext ctx{
-                    words,
-                    channel,
-                    dynamic_cast<TwitchChannel *>(channel.get()),
+                    .words = words,
+                    .channel = channel,
+                    .twitchChannel =
+                        dynamic_cast<TwitchChannel *>(channel.get()),
+                    .executor = getApp()->getAccounts()->twitch.getCurrent(),
                 };
                 return (*command)(ctx);
             }
@@ -653,12 +662,10 @@ QString CommandController::execCustomCommand(
     QString result;
 
     static QRegularExpression parseCommand(
-        R"((^|[^{])({{)*{(\d+\+?|([a-zA-Z.-]+)(?:;(.+?))?)})");
+        R"((?:^|[^{])(?:{{)*{(\d+\+?|([a-zA-Z.-]+))(;(.+?))?})");
 
-    int lastCaptureEnd = 0;
-
-    auto globalMatch = parseCommand.globalMatch(command.func);
-    int matchOffset = 0;
+    qsizetype lastCaptureEnd = 0;
+    qsizetype matchOffset = 0;
 
     while (true)
     {
@@ -676,17 +683,16 @@ QString CommandController::execCustomCommand(
         lastCaptureEnd = match.capturedEnd();
         matchOffset = lastCaptureEnd - 1;
 
-        QString wordIndexMatch = match.captured(3);
+        auto placeholderName = match.captured(1);
+        auto altText = match.captured(4);  // alt text or empty string
 
-        bool plus = wordIndexMatch.at(wordIndexMatch.size() - 1) == '+';
-        wordIndexMatch = wordIndexMatch.replace("+", "");
+        bool plus = placeholderName.at(placeholderName.size() - 1) == '+';
 
         bool ok;
-        int wordIndex = wordIndexMatch.replace("=", "").toInt(&ok);
+        int wordIndex = placeholderName.replace("+", "").toInt(&ok);
         if (!ok || wordIndex == 0)
         {
-            auto varName = match.captured(4);
-            auto altText = match.captured(5);  // alt text or empty string
+            auto varName = match.captured(2);
 
             auto var = context.find(varName);
 
@@ -706,12 +712,13 @@ QString CommandController::execCustomCommand(
             }
 
             // Fall back to replacing it with the actual matched string
-            result += "{" + match.captured(3) + "}";
+            result += "{" + match.captured(1) + match.captured(3) + "}";
             continue;
         }
 
         if (words.length() <= wordIndex)
         {
+            result += altText;
             continue;
         }
 

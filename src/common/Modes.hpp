@@ -6,13 +6,21 @@
 
 namespace chatterino {
 
+class Args;
+
 class Modes
 {
 public:
-    Modes();
+    struct Init {
+        bool isPortable = false;
+        bool isExternallyPackaged = false;
+    };
 
-    static const Modes &instance();
+    explicit Modes(const Args &args);
 
+    explicit Modes(Init init);
+
+    /// Marked by the line `portable` or `portableEnable` from `Args`
     bool isPortable{};
 
     /// Marked by the line `externally-packaged`

@@ -214,6 +214,7 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
      }},
     {HotkeyCategory::SplitInput,
      {
+         {"cancelReply", ActionDefinition{.displayName = "Cancel reply"}},
          {"clear", ActionDefinition{"Clear message"}},
          {"copy",
           ActionDefinition{
@@ -256,6 +257,20 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
          {"previousMessage",
           ActionDefinition{"Choose previously sent message"}},
          {"redo", ActionDefinition{"Redo"}},
+         {"selectReplyTarget",
+          ActionDefinition{
+              .displayName = "Select message to reply to",
+              .argumentDescription = "<direction: older or newer>",
+              .minCountArguments = 1,
+              .maxCountArguments = 1,
+              .possibleArguments{
+                  {"Older", {"older"}},
+                  {"Newer", {"newer"}},
+              },
+              .argumentsPrompt = "Direction:",
+              .argumentsPromptHover =
+                  "Which direction to select a message from?",
+          }},
          {"selectAll", ActionDefinition{"Select all"}},
          {"selectWord", ActionDefinition{"Select word"}},
          {"sendMessage",
@@ -272,6 +287,21 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
               .argumentsPrompt = "Behavior:",
           }},
          {"undo", ActionDefinition{"Undo"}},
+         {"incremental-search-history",
+          ActionDefinition{
+              .displayName = "Incrementally search through the input history",
+              .argumentDescription = "<forward/backward> <loop/noloop>",
+              .minCountArguments = 2,
+              .maxCountArguments = 2,
+              .possibleArguments =
+                  {
+                      {"Backward (looping)", {"backward", "loop"}},
+                      {"Backward (no looping)", {"backward", "noloop"}},
+                      {"Forward (looping)", {"forward", "loop"}},
+                      {"Forward (no looping)", {"forward", "noloop"}},
+                  },
+              .argumentsPrompt = "Direction:",
+          }},
 
      }},
     {HotkeyCategory::Window,
@@ -297,6 +327,8 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
          {"newTab", ActionDefinition{"Create a new tab"}},
          {"openSettings", ActionDefinition{"Open settings"}},
          {"openAccountSelector", ActionDefinition{"Open account selector"}},
+         {"openFollowedChannels",
+          ActionDefinition{.displayName = "Open Following window"}},
          {"openTab",
           ActionDefinition{
               "Select tab",
@@ -321,6 +353,10 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
          {"quit", ActionDefinition{"Quit Chatterino"}},
          {"removeTab", ActionDefinition{"Remove current tab"}},
          {"reopenSplit", ActionDefinition{"Reopen closed split"}},
+         {"selectTabHistoryBack",
+          ActionDefinition{"Select previous tab from visit history"}},
+         {"selectTabHistoryForward",
+          ActionDefinition{"Select next tab from visit history"}},
          {"setStreamerMode",
           ActionDefinition{
               .displayName = "Set streamer mode",
@@ -340,7 +376,7 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
                   "Should streamer mode be enabled, disabled, toggled (on/off) "
                   "or set to auto",
           }},
-         {"toggleLocalR9K", ActionDefinition{"Toggle local R9K"}},
+         {"toggleLocalR9K", ActionDefinition{"Toggle local unique chat (R9K)"}},
          {"zoom",
           ActionDefinition{
               .displayName = "Zoom in/out",
