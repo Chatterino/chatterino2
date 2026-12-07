@@ -423,8 +423,8 @@ function c2.DateTime:to_utc() end
 
 ---Create a new emote. This emote is not cached anywhere (unlike images).
 ---Plugins should call this once for an emote and save the result (e.g. in a
----global table from emote-name => emote). Most importantly, plugins do not call
----this every time a message is created.
+---global table from emote-name => emote). Most importantly, plugins should not
+---call this every time a message is created.
 ---@param tbl {name: string, images: c2.ImageSet, tooltip: string, home_page?: string, zero_width?: boolean, id?: string, author?: string, base_name?: string}
 ---@return c2.Emote
 function c2.Emote.new_uncached(tbl) end
@@ -711,6 +711,7 @@ function c2.MessageElementBase:add_flags(flags) end
 ---@field type "emote"
 ---@field emote c2.Emote The displayed emote.
 ---@field text_element_color MessageColor Color of the text element if this emote is not displayed.
+---@field gigantified boolean Whether the emote should be displayed larger than it would normally appear.
 
 ---A table to initialize a new emote element
 ---@class EmoteElementInit : MessageElementInitBase
@@ -718,6 +719,7 @@ function c2.MessageElementBase:add_flags(flags) end
 ---@field emote c2.Emote The displayed emote.
 ---@field flags c2.MessageElementFlag Message element flags (see `c2.MessageElementFlags`). These should be non-zero.
 ---@field text_element_color MessageColor? Color of the text element if this emote is not displayed.
+---@field gigantified boolean? Whether the emote should be displayed larger than it would normally appear.
 
 ---An element showing multiple emotes stacked on top of each other. Used for zero-width emotes.
 ---@class c2.LayeredEmoteElement : c2.MessageElementBase

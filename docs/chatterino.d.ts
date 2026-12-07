@@ -374,6 +374,7 @@ declare namespace c2 {
         type: "emote";
         emote: Emote;
         text_element_color: MessageColor;
+        gigantified: boolean;
     }
 
     interface EmoteElementInit extends MessageElementInitBase {
@@ -381,6 +382,7 @@ declare namespace c2 {
         emote: Emote;
         text_element_color?: MessageColor;
         flags: MessageElementFlag;
+        gigantified?: boolean;
     }
 
     interface LayeredEmoteElement extends MessageElementBase {

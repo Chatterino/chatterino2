@@ -120,6 +120,7 @@ function c2.MessageElementBase:add_flags(flags) end
 ---@field type "emote"
 ---@field emote c2.Emote The displayed emote.
 ---@field text_element_color MessageColor Color of the text element if this emote is not displayed.
+---@field gigantified boolean Whether the emote should be displayed larger than it would normally appear.
 
 ---A table to initialize a new emote element
 ---@class EmoteElementInit : MessageElementInitBase
@@ -127,6 +128,7 @@ function c2.MessageElementBase:add_flags(flags) end
 ---@field emote c2.Emote The displayed emote.
 ---@field flags c2.MessageElementFlag Message element flags (see `c2.MessageElementFlags`). These should be non-zero.
 ---@field text_element_color MessageColor? Color of the text element if this emote is not displayed.
+---@field gigantified boolean? Whether the emote should be displayed larger than it would normally appear.
 
 ---An element showing multiple emotes stacked on top of each other. Used for zero-width emotes.
 ---@class c2.LayeredEmoteElement : c2.MessageElementBase

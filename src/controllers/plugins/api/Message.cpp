@@ -123,10 +123,12 @@ std::unique_ptr<ScalingImageElement> scalingImageElementFromTable(
 
 std::unique_ptr<EmoteElement> emoteElementFromTable(const sol::table &tbl)
 {
-    return std::make_unique<EmoteElement>(
+    auto el = std::make_unique<EmoteElement>(
         requiredGet<EmotePtr>(tbl, "emote"),
         requiredGet<MessageElementFlag>(tbl, "flags"),
         MessageColor::fromLua(tbl.get_or("text_element_color", QString{})));
+    el->setGigantified(tbl.get_or("gigantified", false));
+    return el;
 }
 
 std::unique_ptr<LayeredEmoteElement> layeredEmoteElementFromTable(
@@ -788,7 +790,7 @@ void createUserType(sol::table &c2)
         }),
         "emote", sol::property([](const ElementRef &el) {
             return el.visit<const EmoteElement, const BadgeElement>(
-                &EmoteElement::emote, &BadgeElement::emote);
+                &EmoteElement::getEmote, &BadgeElement::getEmote);
         }),
         "emotes",
         sol::property([](const ElementRef &el, sol::this_state state) {
@@ -810,12 +812,23 @@ void createUserType(sol::table &c2)
         "text_element_color", sol::property([](const ElementRef &el) {
             return el.visit<const EmoteElement, const LayeredEmoteElement>(
                 [](const EmoteElement &el) {
-                    return el.textElementColor().toLua();
+                    return el.getTextElementColor().toLua();
                 },
                 [](const LayeredEmoteElement &el) {
-                    return el.textElementColor().toLua();
+                    return el.getTextElementColor().toLua();
                 });
-        }));
+        }),
+        "gigantified",
+        sol::property(
+            [](const ElementRef &el) {
+                return el.asConst<EmoteElement>().map(
+                    &EmoteElement::isGigantified);
+            },
+            [](ElementRef &el, bool value) {
+                el.as<EmoteElement>().map([&](EmoteElement &el) {
+                    el.setGigantified(value);
+                });
+            }));
 
     c2.new_usertype<Message>(
         "Message", sol::factories([](const sol::table &tbl) {

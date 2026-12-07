@@ -253,6 +253,16 @@ EmotePtr EmoteElement::getEmote() const
     return this->emote_;
 }
 
+MessageColor EmoteElement::getTextElementColor() const
+{
+    return this->textColor_;
+}
+
+bool EmoteElement::isGigantified() const
+{
+    return this->gigantified_;
+}
+
 EmoteElement *EmoteElement::setGigantified(bool gigantified)
 {
     this->gigantified_ = gigantified;
@@ -347,16 +357,6 @@ QJsonObject EmoteElement::toJson() const
 std::string_view EmoteElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
-}
-
-EmotePtr EmoteElement::emote() const
-{
-    return this->emote_;
-}
-
-MessageColor EmoteElement::textElementColor() const
-{
-    return this->textColor_;
 }
 
 std::unique_ptr<MessageElement> EmoteElement::clone() const
@@ -531,6 +531,11 @@ std::vector<LayeredEmoteElement::Emote> LayeredEmoteElement::getUniqueEmotes()
     return unique;
 }
 
+MessageColor LayeredEmoteElement::getTextElementColor() const
+{
+    return this->textElementColor_;
+}
+
 QJsonObject LayeredEmoteElement::toJson() const
 {
     auto base = MessageElement::toJson();
@@ -566,11 +571,6 @@ QJsonObject LayeredEmoteElement::toJson() const
 std::string_view LayeredEmoteElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
-}
-
-MessageColor LayeredEmoteElement::textElementColor() const
-{
-    return this->textElementColor_;
 }
 
 std::unique_ptr<MessageElement> LayeredEmoteElement::clone() const
@@ -638,11 +638,6 @@ std::unique_ptr<MessageElement> BadgeElement::clone() const
     auto elem = std::make_unique<BadgeElement>(this->emote_, this->getFlags());
     elem->cloneFrom(*this);
     return elem;
-}
-
-EmotePtr BadgeElement::emote() const
-{
-    return this->emote_;
 }
 
 // MOD BADGE

@@ -134,15 +134,25 @@ local tests = {
         local msg = c2.Message.new({
             elements = {
                 { type = "emote", emote = emote, flags = c2.MessageElementFlag.Emote },
-                { type = "emote", emote = emote, flags = c2.MessageElementFlag.Emote, text_element_color = "system" },
+                {
+                    type = "emote",
+                    emote = emote,
+                    flags = c2.MessageElementFlag.Emote,
+                    text_element_color = "system",
+                    gigantified = true,
+                },
             },
         })
         assert(msg:elements()[1].emote == emote)
         assert(msg:elements()[1].flags == c2.MessageElementFlag.Emote)
         assert(msg:elements()[1].text_element_color == "text")
+        assert(msg:elements()[1].gigantified == false)
         assert(msg:elements()[2].emote == emote)
         assert(msg:elements()[2].flags == c2.MessageElementFlag.Emote)
         assert(msg:elements()[2].text_element_color == "system")
+        assert(msg:elements()[2].gigantified == true)
+        msg:elements()[2].gigantified = false
+        assert(msg:elements()[2].gigantified == false)
     end,
     layered_emote_element = function()
         local emote1 = make_emote("foo")
