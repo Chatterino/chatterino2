@@ -853,6 +853,8 @@ set(SOURCE_FILES
         widgets/helper/SearchPopup.hpp
         widgets/helper/SettingsDialogTab.cpp
         widgets/helper/SettingsDialogTab.hpp
+        widgets/helper/SizedNotebook.cpp
+        widgets/helper/SizedNotebook.hpp
         widgets/helper/SvgWidget.cpp
         widgets/helper/SvgWidget.hpp
         widgets/helper/TableStyles.cpp
@@ -920,6 +922,8 @@ set(SOURCE_FILES
         widgets/splits/InputHighlighter.hpp
         widgets/splits/Split.cpp
         widgets/splits/Split.hpp
+        widgets/splits/SplitBanner.cpp
+        widgets/splits/SplitBanner.hpp
         widgets/splits/SplitCommon.hpp
         widgets/splits/SplitContainer.cpp
         widgets/splits/SplitContainer.hpp

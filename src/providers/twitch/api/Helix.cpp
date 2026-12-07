@@ -3365,7 +3365,7 @@ void Helix::getFollowedChannels(
             const auto data = json["data"_L1].toArray();
             std::vector<HelixFollowedChannel> channels;
             channels.reserve(data.size());
-            for (const auto &channel : data)
+            for (const auto channel : data)
             {
                 channels.emplace_back(channel.toObject());
             }
@@ -3397,7 +3397,7 @@ void Helix::getFollowedStreams(
             const auto data = json["data"_L1].toArray();
             std::vector<HelixStream> streams;
             streams.reserve(data.size());
-            for (const auto &stream : data)
+            for (const auto stream : data)
             {
                 streams.emplace_back(stream.toObject());
             }

@@ -43,7 +43,7 @@ namespace chatterino {
 class EditableModelView;
 class IndirectChannel;
 class Channel;
-class Notebook;
+class SizedNotebook;
 using ChannelPtr = std::shared_ptr<Channel>;
 
 namespace lua::api::channelproviders {
@@ -96,7 +96,7 @@ private:
         detail::AutoCheckedRadioButton *automod;
         QLabel *automodLabel;
 
-        Notebook *notebook;
+        SizedNotebook *notebook;
         QWidget *twitchPage;
         QWidget *pluginPage;
 

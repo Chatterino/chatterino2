@@ -4,10 +4,8 @@
 
 #include "controllers/commands/builtin/twitch/Unban.hpp"
 
-#include "Application.hpp"
 #include "common/Channel.hpp"
 #include "common/QLogging.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/common/ChannelAction.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -112,8 +110,7 @@ QString unbanUser(const CommandContext &ctx)
 
     assert(!actions.value().empty());
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You must be logged in to unban someone!");
@@ -158,7 +155,7 @@ QString unbanUser(const CommandContext &ctx)
             getHelix()->fetchUsers(
                 userIDs, userLoginsToFetch,
                 [channel{ctx.channel}, actionChannel{action.channel},
-                 actionTarget{action.target}, currentUser, reason,
+                 actionTarget{action.target}, currentUser{ctx.executor}, reason,
                  userLoginsToFetch](const auto &users) mutable {
                     if (!actionChannel.hydrateFrom(users))
                     {
@@ -189,7 +186,7 @@ QString unbanUser(const CommandContext &ctx)
         {
             // If both IDs are available, we do no hydration & just use the id as the display name
             unbanUserByID(ctx.channel, action.channel.id,
-                          currentUser->getUserId(), action.target.id,
+                          ctx.executor->getUserId(), action.target.id,
                           action.target.id);
         }
     }

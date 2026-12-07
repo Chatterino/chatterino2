@@ -5,6 +5,7 @@
 #include "widgets/dialogs/SelectChannelDialog.hpp"
 
 #include "Application.hpp"
+#include "common/QLogging.hpp"
 #include "controllers/hotkeys/HotkeyController.hpp"
 #include "controllers/plugins/api/ChannelProviders.hpp"
 #include "controllers/plugins/PluginChannel.hpp"
@@ -14,6 +15,7 @@
 #include "singletons/Theme.hpp"
 #include "util/Variant.hpp"
 #include "util/WeakPtrHelpers.hpp"
+#include "widgets/helper/SizedNotebook.hpp"
 #include "widgets/Notebook.hpp"
 
 #include <QComboBox>
@@ -28,6 +30,7 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QVBoxLayout>
+
 
 namespace {
 
@@ -645,7 +648,53 @@ void SelectChannelDialog::addShortcuts()
         {"scrollPage", nullptr},
         {"search", nullptr},
         {"delete", nullptr},
-        {"openTab", nullptr},
+        {
+            "openTab",
+            [this](const std::vector<QString> &arguments) -> QString {
+                if (arguments.empty())
+                {
+                    qCWarning(chatterinoHotkeys)
+                        << "openTab shortcut called without arguments. "
+                           "Takes only "
+                           "one argument: tab specifier";
+                    return "openTab shortcut called without arguments. "
+                           "Takes only "
+                           "one argument: tab specifier";
+                }
+                const auto &target = arguments.at(0);
+                if (target == u"last")
+                {
+                    this->ui_.notebook->selectLastTab();
+                }
+                else if (target == u"next")
+                {
+                    this->ui_.notebook->selectNextTab();
+                }
+                else if (target == u"previous")
+                {
+                    this->ui_.notebook->selectPreviousTab();
+                }
+                else
+                {
+                    bool ok = false;
+                    int result = target.toInt(&ok);
+                    if (ok)
+                    {
+                        this->ui_.notebook->selectVisibleIndex(result);
+                    }
+                    else
+                    {
+                        qCWarning(chatterinoHotkeys)
+                            << "Invalid argument for openTab shortcut";
+                        return QString("Invalid argument for openTab "
+                                       "shortcut: \"%1\". Use \"last\", "
+                                       "\"next\", \"previous\" or an integer.")
+                            .arg(target);
+                    }
+                }
+                return {};
+            },
+        },
     };
 
     this->shortcuts_ = getApp()->getHotkeys()->shortcutsForCategory(

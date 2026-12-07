@@ -6,7 +6,6 @@
 
 #include "Application.hpp"
 #include "common/LinkParser.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/emotes/EmoteController.hpp"
 #include "messages/Message.hpp"
@@ -93,24 +92,22 @@ QString formatWhisperError(HelixWhisperError error, const QString &message)
     return errorMessage;
 }
 
-bool appendWhisperMessageWordsLocally(const QStringList &words)
+bool appendWhisperMessageWordsLocally(const TwitchAccount &executor,
+                                      const QStringList &words)
 {
     auto *app = getApp();
 
     MessageBuilder b;
 
     b.emplace<TimestampElement>();
-    b.emplace<TextElement>(
-        app->getAccounts()->twitch.getCurrent()->getUserName(),
-        MessageElementFlag::Text, MessageColor::Text,
-        FontStyle::ChatMediumBold);
+    b.emplace<TextElement>(executor.getUserName(), MessageElementFlag::Text,
+                           MessageColor::Text, FontStyle::ChatMediumBold);
     b.emplace<TextElement>("->", MessageElementFlag::Text,
                            getApp()->getThemes()->messages.textColors.system);
     b.emplace<TextElement>(words[1] + ":", MessageElementFlag::Text,
                            MessageColor::Text, FontStyle::ChatMediumBold);
 
-    const auto &acc = app->getAccounts()->twitch.getCurrent();
-    const auto &accemotes = *acc->accessEmotes();
+    const auto &accemotes = *executor.accessEmotes();
     const auto *bttvemotes = app->getBttvEmotes();
     const auto *ffzemotes = app->getFfzEmotes();
     auto emote = std::optional<EmotePtr>{};
@@ -206,8 +203,7 @@ QString sendWhisper(const CommandContext &ctx)
         return "";
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You must be logged in to send a whisper!");
@@ -220,13 +216,13 @@ QString sendWhisper(const CommandContext &ctx)
     {
         getHelix()->getUserByName(
             target,
-            [channel{ctx.channel}, currentUser, target, message,
+            [channel{ctx.channel}, currentUser{ctx.executor}, target, message,
              words{ctx.words}](const auto &targetUser) {
                 getHelix()->sendWhisper(
                     currentUser->getUserId(), targetUser.id, message,
                     [currentUser, targetUser, words] {
                         currentUser->addWhisperUser(targetUser.login);
-                        appendWhisperMessageWordsLocally(words);
+                        appendWhisperMessageWordsLocally(*currentUser, words);
                     },
                     [channel, target, targetUser](auto error, auto message) {
                         auto errorMessage = formatWhisperError(error, message);
