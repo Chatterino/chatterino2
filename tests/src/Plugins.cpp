@@ -1630,9 +1630,9 @@ TEST_P(PluginChannelTest, Run)
         OwnedChannel &operator=(OwnedChannel &&) = default;
         ~OwnedChannel()
         {
-            if (chan)
+            if (this->chan)
             {
-                assert(false && "Channel still open");
+                EXPECT_TRUE(false) << "Channel still open";
             }
         }
 
