@@ -16,7 +16,6 @@
 #include "util/Variant.hpp"
 #include "util/WeakPtrHelpers.hpp"
 #include "widgets/helper/SizedNotebook.hpp"
-#include "widgets/Notebook.hpp"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -30,7 +29,6 @@
 #include <QPushButton>
 #include <QTableView>
 #include <QVBoxLayout>
-
 
 namespace {
 
@@ -51,104 +49,6 @@ struct WeakChannelProvider {
     }
 #endif
 };
-
-class SizedNotebook : public Notebook
-{
-public:
-    SizedNotebook(QWidget *parent = nullptr)
-        : Notebook(parent)
-    {
-        this->setShowAddButton(false);
-        this->setShowTabs(false);
-        this->setAllowUserTabManagement(false);
-        this->setShowLine(false);
-    }
-
-    QSize sizeHint() const override;
-    QSize minimumSizeHint() const override;
-    bool hasHeightForWidth() const override;
-    int heightForWidth(int width) const override;
-
-    void select(QWidget *page, bool focusPage = true,
-                bool recordInHistory = true) override;
-
-protected:
-    void afterPageAdded() override;
-};
-
-QSize SizedNotebook::sizeHint() const
-{
-    if (auto *sp = this->getSelectedPage())
-    {
-        QSize hint = sp->sizeHint();
-        hint.rheight() += this->height() - sp->height();
-        return hint;
-    }
-    return {0, 0};
-}
-
-QSize SizedNotebook::minimumSizeHint() const
-{
-    QSize hint;
-    for (int i = 0, count = this->getPageCount(); i < count; ++i)
-    {
-        auto *page = this->getPageAt(i);
-        if (page)
-        {
-            hint = hint.expandedTo(page->minimumSizeHint());
-        }
-    }
-
-    // Add the header to the minimum size.
-    if (auto *selected = this->getSelectedPage())
-    {
-        hint.rheight() += this->height() - selected->height();
-    }
-    return hint;
-}
-
-bool SizedNotebook::hasHeightForWidth() const
-{
-    if (auto *sp = this->getSelectedPage())
-    {
-        return sp->hasHeightForWidth();
-    }
-    return false;
-}
-
-int SizedNotebook::heightForWidth(int width) const
-{
-    if (auto *sp = this->getSelectedPage())
-    {
-        int hfw = sp->heightForWidth(width);
-        return hfw + (this->height() - sp->height());
-    }
-    return 0;
-}
-
-void SizedNotebook::select(QWidget *page, bool focusPage, bool recordInHistory)
-{
-    Notebook::select(page, focusPage, recordInHistory);
-    this->updateGeometry();
-    // this->adjustSize();
-    // if (auto *parent = this->parentWidget())
-    // {
-    //     if (auto *layout = parent->layout())
-    //     {
-    //         layout->activate();
-    //     }
-    // }
-}
-
-void SizedNotebook::afterPageAdded()
-{
-    if (this->getPageCount() > 1 && !this->getShowTabs())
-    {
-        this->setShowTabs(true);
-        this->setShowAddButton(false);
-        this->setShowLine(true);
-    }
-}
 
 }  // namespace
 
