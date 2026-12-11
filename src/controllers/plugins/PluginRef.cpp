@@ -4,13 +4,11 @@
 
 #include "controllers/plugins/PluginRef.hpp"
 
-#include "util/WeakPtrHelpers.hpp"
-
 #ifdef CHATTERINO_HAVE_PLUGINS
 
-#    include "Application.hpp"
 #    include "common/QLogging.hpp"
 #    include "controllers/plugins/Plugin.hpp"
+#    include "util/WeakPtrHelpers.hpp"
 
 #    include <QMessageBox>
 #    include <QStringBuilder>
