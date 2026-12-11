@@ -920,6 +920,7 @@ TEST_F(PluginTest, MessageElementFlag)
                          "Collapsed=0x4000000,"
                          "EmojiImage=0x800000,"
                          "EmojiText=0x1000000,"
+                         "Emote=0x30,"
                          "EmoteImage=0x10,"
                          "EmoteText=0x20,"
                          "HeaderTimestamp=0x4000000000,"
@@ -937,7 +938,9 @@ TEST_F(PluginTest, MessageElementFlag)
                          "WatchStreakHeader=0x20000000000";
 
     std::string got = (*lua)["out"];
-    ASSERT_EQ(got, VALUES);
+    QString help =
+        '"' % QString::fromStdString(got).replace(',', ",\"\n\"") % '"';
+    ASSERT_EQ(got, VALUES) << help;
 }
 
 TEST_F(PluginTest, ChannelType)
@@ -1597,7 +1600,7 @@ class PluginMessageTest : public PluginTest,
 };
 TEST_P(PluginMessageTest, Run)
 {
-    this->configure();
+    this->configure({PluginPermission({{"type", "network"}})});
     runLuaTest("message", GetParam(), *this->lua);
 }
 
