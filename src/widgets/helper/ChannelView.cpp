@@ -3260,9 +3260,10 @@ void ChannelView::addCommandExecutionContextMenuItems(
                     {"element.copytext", elementCopyText},
                 });
 
-            value = getApp()->getCommands()->execCommand(value, channel, false);
+            value = getApp()->getCommands()->execCommand(value, channel, false,
+                                                         layout->getMessage());
 
-            if (cmd.replyToMessage)
+            if (cmd.replyToMessage && !value.isEmpty())
             {
                 const auto &message = layout->getMessage();
                 auto *twitchChannel =
@@ -3435,7 +3436,8 @@ void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,
                 QStringList(), Command{"(modaction)", value}, true, channel,
                 layout->getMessage());
 
-            value = getApp()->getCommands()->execCommand(value, channel, false);
+            value = getApp()->getCommands()->execCommand(value, channel, false,
+                                                         layout->getMessage());
 
             channel->sendMessage(value);
         }

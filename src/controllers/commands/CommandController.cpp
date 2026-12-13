@@ -538,8 +538,26 @@ CommandModel *CommandController::createModel(QObject *parent)
 }
 
 QString CommandController::execCommand(const QString &textNoEmoji,
-                                       ChannelPtr channel, bool dryRun)
+                                       ChannelPtr channel, bool dryRun,
+                                       const Message *message)
 {
+    auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get());
+    bool replyToMessage = false;
+
+    auto checkReply = [&](const Command &command) {
+        replyToMessage = !dryRun && command.replyToMessage &&
+                         twitchChannel != nullptr && message != nullptr &&
+                         !message->id.isEmpty();
+    };
+    auto finish = [&](const QString &output) -> QString {
+        if (!replyToMessage || output.isEmpty())
+        {
+            return output;
+        }
+        commands::sendReplyToMessageID(*twitchChannel, message->id, output);
+        return "";
+    };
+
     QString text =
         getApp()->getEmotes()->getEmojis()->replaceShortCodes(textNoEmoji);
     QStringList words = text.split(' ', Qt::SkipEmptyParts);
@@ -556,8 +574,10 @@ QString CommandController::execCommand(const QString &textNoEmoji,
         const auto it = this->userCommands_.find(commandName);
         if (it != this->userCommands_.end())
         {
+            checkReply(it.value());
             text = getApp()->getEmotes()->getEmojis()->replaceShortCodes(
-                this->execCustomCommand(words, it.value(), dryRun, channel));
+                this->execCustomCommand(words, it.value(), dryRun, channel,
+                                        message));
 
             words = text.split(' ', Qt::SkipEmptyParts);
 
@@ -578,7 +598,7 @@ QString CommandController::execCommand(const QString &textNoEmoji,
         {
             if (auto *command = std::get_if<CommandFunction>(&it->second))
             {
-                return (*command)(words, channel);
+                return finish((*command)(words, channel));
             }
             if (auto *command =
                     std::get_if<CommandFunctionWithContext>(&it->second))
@@ -586,11 +606,10 @@ QString CommandController::execCommand(const QString &textNoEmoji,
                 CommandContext ctx{
                     .words = words,
                     .channel = channel,
-                    .twitchChannel =
-                        dynamic_cast<TwitchChannel *>(channel.get()),
+                    .twitchChannel = twitchChannel,
                     .executor = getApp()->getAccounts()->twitch.getCurrent(),
                 };
-                return (*command)(ctx);
+                return finish((*command)(ctx));
             }
 
             return "";
@@ -606,7 +625,9 @@ QString CommandController::execCommand(const QString &textNoEmoji,
         const auto it = this->userCommands_.find(commandName);
         if (it != this->userCommands_.end())
         {
-            return this->execCustomCommand(words, it.value(), dryRun, channel);
+            checkReply(it.value());
+            return finish(this->execCustomCommand(words, it.value(), dryRun,
+                                                  channel, message));
         }
     }
 
@@ -616,7 +637,7 @@ QString CommandController::execCommand(const QString &textNoEmoji,
         return "";
     }
 
-    return text;
+    return finish(text);
 }
 
 #ifdef CHATTERINO_HAVE_PLUGINS

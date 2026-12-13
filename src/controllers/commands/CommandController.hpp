@@ -32,8 +32,11 @@ class CommandController final
 public:
     SignalVector<Command> items;
 
+    /// @param message The message the command was executed on (e.g. by clicking
+    ///                a button). Custom commands use it for placeholders and
+    ///                replies.
     QString execCommand(const QString &text, std::shared_ptr<Channel> channel,
-                        bool dryRun);
+                        bool dryRun, const Message *message = nullptr);
     QStringList getDefaultChatterinoCommandList();
 
     CommandController(const Paths &paths);
