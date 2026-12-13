@@ -583,9 +583,11 @@ QString CommandController::execCommand(const QString &textNoEmoji,
                     std::get_if<CommandFunctionWithContext>(&it->second))
             {
                 CommandContext ctx{
-                    words,
-                    channel,
-                    dynamic_cast<TwitchChannel *>(channel.get()),
+                    .words = words,
+                    .channel = channel,
+                    .twitchChannel =
+                        dynamic_cast<TwitchChannel *>(channel.get()),
+                    .executor = getApp()->getAccounts()->twitch.getCurrent(),
                 };
                 return (*command)(ctx);
             }

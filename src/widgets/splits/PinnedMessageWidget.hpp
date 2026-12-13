@@ -1,10 +1,10 @@
-﻿// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
+// SPDX-FileCopyrightText: 2026 Contributors to Chatterino <https://chatterino.com>
 //
 // SPDX-License-Identifier: MIT
 
 #pragma once
 
-#include "widgets/BaseWidget.hpp"
+#include "widgets/splits/SplitBanner.hpp"
 
 #include <pajlada/signals/signalholder.hpp>
 #include <QDateTime>
@@ -25,7 +25,7 @@ class DrawnButton;
  * Banner shown between the split header and the chat view that
  * displays the channel's currently pinned message.
  */
-class PinnedMessageWidget final : public BaseWidget
+class PinnedMessageWidget final : public SplitBanner
 {
     Q_OBJECT
 
@@ -46,10 +46,8 @@ protected:
     void hideEvent(QHideEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void scaleChangedEvent(float newScale) override;
-    void mousePressEvent(QMouseEvent *event) override;
 
 private:
-    void paintEvent(QPaintEvent *event) override;
     void refresh();
     /// Builds the moderator menu shown when clicking the menu button.
     std::unique_ptr<QMenu> buildModMenu();
@@ -68,8 +66,6 @@ private:
     pajlada::Signals::SignalHolder signalHolder_;
 
     // Header row
-    QLabel *pinnedByLabel_ = nullptr;
-    QLabel *countdownLabel_ = nullptr;
     /// Mod Menu.
     DrawnButton *menuButton_ = nullptr;
 
