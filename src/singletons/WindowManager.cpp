@@ -164,6 +164,7 @@ WindowManager::WindowManager(const Args &appArgs_, const Paths &paths,
     this->forceLayoutChannelViewsListener.add(
         settings.removeSpacesBetweenEmotes);
     this->forceLayoutChannelViewsListener.add(settings.emoteScale);
+    this->forceLayoutChannelViewsListener.add(settings.gigantifiedEmoteScale);
     this->forceLayoutChannelViewsListener.add(settings.twitchGifScale);
     this->forceLayoutChannelViewsListener.add(
         settings.hideMessageTimestampsWhenLive);
@@ -520,7 +521,7 @@ void WindowManager::initialize()
         this->mainWindow_->getNotebook().addPage(true);
 
         // TODO: don't create main window if it's a frameless embed
-        if (this->appArgs.isFramelessEmbed)
+        if (this->appArgs.isAnyEmbed())
         {
             this->mainWindow_->hide();
         }
@@ -745,6 +746,8 @@ void WindowManager::encodeTab(SplitContainer *tab, bool isSelected,
     // highlighting on new messages
     obj.insert("highlightsEnabled", tab->getTab()->hasHighlightsEnabled());
 
+    obj.insert("alwaysShow", tab->getTab()->alwaysShow());
+
     // splits
     obj.insert("splits2", std::visit(
                               [](auto &&it) {
@@ -870,6 +873,8 @@ void WindowManager::applyWindowLayout(const WindowLayout &layout)
 
             // highlighting on new messages
             page->getTab()->setHighlightsEnabled(tab.highlightsEnabled_);
+
+            page->getTab()->setAlwaysShow(tab.alwaysShow_);
 
             if (tab.rootNode_)
             {

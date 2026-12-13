@@ -50,7 +50,7 @@ jobs:
           mem: ${{ steps.mem.outputs.mem_mb }}
           cache-after-prepare: true
           prepare: |
-            pkg install -y boost-libs git libnotify qt6-base qt6-svg qt6-5compat qt6-imageformats qtkeychain-qt6 cmake pkgconf
+            pkg install -y boost-libs git libnotify qt6-base qt6-svg qt6-5compat qt6-imageformats cmake pkgconf
           run: |
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
             git submodule init
@@ -65,7 +65,6 @@ jobs:
                 -DCMAKE_CXX_FLAGS="-O2 -pipe -fstack-protector-strong -fno-strict-aliasing  " \
                 -DLINK_OPTIONS="-fstack-protector-strong" \
                 -DCMAKE_INSTALL_PREFIX="/usr/local" \
-                -DUSE_SYSTEM_QTKEYCHAIN="ON" \
                 -DCMAKE_BUILD_TYPE="release" \
                 -DCMAKE_EXPORT_COMPILE_COMMANDS="ON" \
                 -DSKIP_JSON_GENERATION="ON" \

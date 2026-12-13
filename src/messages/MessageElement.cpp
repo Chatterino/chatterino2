@@ -253,6 +253,12 @@ EmotePtr EmoteElement::getEmote() const
     return this->emote_;
 }
 
+EmoteElement *EmoteElement::setGigantified(bool gigantified)
+{
+    this->gigantified_ = gigantified;
+    return this;
+}
+
 void EmoteElement::addToContainer(MessageLayoutContainer &container,
                                   const MessageLayoutContext &ctx)
 {
@@ -263,8 +269,11 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
 
     if (ctx.flags.has(MessageElementFlag::EmoteImage))
     {
-        auto image =
-            this->emote_->images.getImageOrLoaded(container.getImageScale());
+        const auto gigantifiedScale =
+            this->gigantified_ ? getSettings()->gigantifiedEmoteScale.getValue()
+                               : 1.F;
+        auto image = this->emote_->images.getImageOrLoaded(
+            container.getImageScale() * gigantifiedScale);
 
         if (image->isEmpty())
         {
@@ -275,6 +284,11 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
             auto emoteScale = getSettings()->emoteScale.getValue();
 
             auto size = image->size() * container.getScale() * emoteScale;
+
+            if (this->gigantified_)
+            {
+                size *= gigantifiedScale;
+            }
 
             container.addElement(this->makeImageLayoutElement(image, size));
             return;
@@ -322,6 +336,10 @@ QJsonObject EmoteElement::toJson() const
     {
         base["text"_L1] = this->textElement_->toJson();
     }
+    if (this->gigantified_)
+    {
+        base["gigantified"_L1] = true;
+    }
 
     return base;
 }
@@ -335,6 +353,7 @@ std::unique_ptr<MessageElement> EmoteElement::clone() const
 {
     auto elem = std::make_unique<EmoteElement>(this->emote_, this->getFlags(),
                                                this->textColor_);
+    elem->gigantified_ = this->gigantified_;
     elem->cloneFrom(*this);
     return elem;
 }
