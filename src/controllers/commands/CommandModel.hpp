@@ -21,6 +21,7 @@ class CommandModel : public SignalVectorModel<Command>
         Trigger = 0,
         CommandFunc = 1,
         ShowInMessageContextMenu = 2,
+        ReplyToMessage = 3,
         COUNT,
     };
 

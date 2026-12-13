@@ -15,11 +15,14 @@ struct Command {
     QString name;
     QString func;
     bool showInMsgContextMenu{};
+    /// If set, the output of this command is sent as a Twitch reply to the
+    /// message the command was executed on (right click -> Execute command).
+    bool replyToMessage{};
 
     Command() = default;
     explicit Command(const QString &text);
     Command(const QString &name, const QString &func,
-            bool showInMsgContextMenu = false);
+            bool showInMsgContextMenu = false, bool replyToMessage = false);
 
     QString toString() const;
 };
@@ -39,6 +42,7 @@ struct Serialize<chatterino::Command> {
         chatterino::rj::set(ret, "func", value.func, a);
         chatterino::rj::set(ret, "showInMsgContextMenu",
                             value.showInMsgContextMenu, a);
+        chatterino::rj::set(ret, "replyToMessage", value.replyToMessage, a);
 
         return ret;
     }
@@ -75,6 +79,12 @@ struct Deserialize<chatterino::Command> {
             PAJLADA_REPORT_ERROR(error);
 
             return command;
+        }
+        if (!chatterino::rj::getSafe(value, "replyToMessage",
+                                     command.replyToMessage))
+        {
+            // optional, older configs don't have this key
+            command.replyToMessage = false;
         }
 
         return command;

@@ -61,4 +61,46 @@ QString sendReply(const CommandContext &ctx)
     return "";
 }
 
+void sendReplyToMessageID(TwitchChannel &twitchChannel,
+                          const QString &messageID, const QString &text)
+{
+    auto msg = twitchChannel.findMessageByID(messageID);
+    if (msg != nullptr && msg->replyThread == nullptr)
+    {
+        auto thread = std::make_shared<MessageThread>(msg);
+        twitchChannel.addReplyThread(thread);
+    }
+
+    twitchChannel.sendReply(text, messageID);
+}
+
+QString sendReplyToID(const CommandContext &ctx)
+{
+    if (ctx.channel == nullptr)
+    {
+        return "";
+    }
+
+    if (ctx.twitchChannel == nullptr)
+    {
+        ctx.channel->addSystemMessage(
+            "The /replyto command only works in Twitch channels.");
+        return "";
+    }
+
+    if (ctx.words.size() < 3 || ctx.words[1].isEmpty())
+    {
+        ctx.channel->addSystemMessage(
+            "Usage: /replyto <message-id> <message> - Replies to the message "
+            "with the given ID (e.g. /replyto {msg.id} hi in custom commands "
+            "and moderation buttons).");
+        return "";
+    }
+
+    QString reply = ctx.words.mid(2).join(" ");
+    sendReplyToMessageID(*ctx.twitchChannel, ctx.words[1], reply);
+
+    return "";
+}
+
 }  // namespace chatterino::commands

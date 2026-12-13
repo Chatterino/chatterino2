@@ -22,11 +22,13 @@ Command CommandModel::getItemFromRow(std::vector<QStandardItem *> &row,
                                      std::optional<QModelIndex> index,
                                      std::optional<int> role)
 {
-    return Command(row[Column::Trigger]->data(Qt::EditRole).toString(),
-                   row[Column::CommandFunc]->data(Qt::EditRole).toString(),
-                   row[Column::ShowInMessageContextMenu]
-                       ->data(Qt::CheckStateRole)
-                       .toBool());
+    return Command(
+        row[Column::Trigger]->data(Qt::EditRole).toString(),
+        row[Column::CommandFunc]->data(Qt::EditRole).toString(),
+        row[Column::ShowInMessageContextMenu]
+            ->data(Qt::CheckStateRole)
+            .toBool(),
+        row[Column::ReplyToMessage]->data(Qt::CheckStateRole).toBool());
 }
 
 // turns a row in the model into a vector item
@@ -37,6 +39,7 @@ void CommandModel::getRowFromItem(const Command &item,
     setStringItem(row[Column::CommandFunc], item.func);
     setBoolItem(row[Column::ShowInMessageContextMenu],
                 item.showInMsgContextMenu);
+    setBoolItem(row[Column::ReplyToMessage], item.replyToMessage);
 }
 
 }  // namespace chatterino

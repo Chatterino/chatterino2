@@ -394,6 +394,7 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/raw", &commands::sendRawMessage);
 
     this->registerCommand("/reply", &commands::sendReply);
+    this->registerCommand("/replyto", &commands::sendReplyToID);
 
 #ifndef NDEBUG
     this->registerCommand("/fakemsg", &commands::injectFakeMessage);

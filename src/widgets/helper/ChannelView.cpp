@@ -8,6 +8,7 @@
 #include "common/Common.hpp"
 #include "common/QLogging.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/commands/builtin/twitch/SendReply.hpp"
 #include "controllers/commands/Command.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/filters/FilterSet.hpp"
@@ -3260,6 +3261,20 @@ void ChannelView::addCommandExecutionContextMenuItems(
                 });
 
             value = getApp()->getCommands()->execCommand(value, channel, false);
+
+            if (cmd.replyToMessage)
+            {
+                const auto &message = layout->getMessage();
+                auto *twitchChannel =
+                    dynamic_cast<TwitchChannel *>(channel.get());
+                if (twitchChannel != nullptr && message != nullptr &&
+                    !message->id.isEmpty())
+                {
+                    commands::sendReplyToMessageID(*twitchChannel, message->id,
+                                                   value);
+                    return;
+                }
+            }
 
             channel->sendMessage(value);
         });

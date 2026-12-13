@@ -23,10 +23,11 @@ Command::Command(const QString &_text)
 }
 
 Command::Command(const QString &_name, const QString &_func,
-                 bool _showInMsgContextMenu)
+                 bool _showInMsgContextMenu, bool _replyToMessage)
     : name(_name.trimmed())
     , func(_func.trimmed())
     , showInMsgContextMenu(_showInMsgContextMenu)
+    , replyToMessage(_replyToMessage)
 {
 }
 
