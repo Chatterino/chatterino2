@@ -25,8 +25,10 @@
 #include <QWidget>
 
 #include <cstdint>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
+#include <utility>
 
 namespace chatterino {
 enum class HighlightState;
@@ -306,6 +308,9 @@ private:
 
     void messageAppended(MessagePtr &message,
                          std::optional<MessageFlags> overridingFlags);
+    void appendMessageToView(const MessagePtr &message,
+                             std::optional<MessageFlags> overridingFlags);
+    void flushPendingMessages();
     void messageAddedAtStart(std::vector<MessagePtr> &messages);
     void messageRemoveFromStart(MessagePtr &message);
     void messageReplaced(size_t hint, const MessagePtr &prev,
@@ -403,6 +408,12 @@ private:
     int pauseScrollMaximumOffset_ = 0;
     // Keeps track how many message indices we need to offset the selection when we resume scrolling
     uint32_t pauseSelectionOffset_ = 0;
+
+    /// Messages that arrived while the render debounce window was open.
+    std::deque<std::pair<MessagePtr, std::optional<MessageFlags>>>
+        pendingMessages_;
+    QTimer messageDebounceTimer_;
+    bool flushingPendingMessages_ = false;
 
     std::optional<MessageElementFlags> overrideFlags_;
     MessageLayoutPtr lastReadMessage_;

@@ -379,6 +379,23 @@ ChannelView::ChannelView(InternalCtor /*tag*/, QWidget *parent, Split *split,
         this->updatePauses();
     });
 
+    this->messageDebounceTimer_.setSingleShot(true);
+    QObject::connect(
+        &this->messageDebounceTimer_, &QTimer::timeout, this, [this] {
+            if (this->pendingMessages_.empty())
+            {
+                return;
+            }
+
+            this->flushPendingMessages();
+
+            const auto debounceMs = getSettings()->messageDebounceMs.getValue();
+            if (debounceMs > 0)
+            {
+                this->messageDebounceTimer_.start(debounceMs);
+            }
+        });
+
     // This shortcut is not used in splits, it's used in views that
     // don't have a SplitInput like the SearchPopup or EmotePopup.
     // See SplitInput::installKeyPressedEvent for the copy event
@@ -469,6 +486,16 @@ void ChannelView::initializeSignals()
         [this](auto, auto) {
             this->updateScrollbarLastMessageMarker(this->getMessagesSnapshot());
             this->update();
+        },
+        this->signalHolder_);
+
+    getSettings()->messageDebounceMs.connect(
+        [this](int value, const auto &) {
+            if (value <= 0)
+            {
+                this->messageDebounceTimer_.stop();
+                this->flushPendingMessages();
+            }
         },
         this->signalHolder_);
 
@@ -904,6 +931,9 @@ void ChannelView::updateScrollbarLastMessageMarker(
 
 void ChannelView::clearMessages()
 {
+    this->messageDebounceTimer_.stop();
+    this->pendingMessages_.clear();
+
     // Clear all stored messages in this chat widget
     this->messages_.clear();
     this->lastReadMessage_.reset();
@@ -1277,6 +1307,51 @@ ChannelPtr ChannelView::effectiveSourceChannel() const
 void ChannelView::messageAppended(MessagePtr &message,
                                   std::optional<MessageFlags> overridingFlags)
 {
+    const auto debounceMs = getSettings()->messageDebounceMs.getValue();
+
+    if (debounceMs <= 0)
+    {
+        this->messageDebounceTimer_.stop();
+        this->flushPendingMessages();
+        this->appendMessageToView(message, overridingFlags);
+        return;
+    }
+
+    this->pendingMessages_.emplace_back(message, overridingFlags);
+
+    // The first message of a window is rendered right away; everything that
+    // arrives while the timer runs is rendered together when it expires.
+    if (this->messageDebounceTimer_.isActive() ||
+        this->flushingPendingMessages_)
+    {
+        return;
+    }
+
+    this->flushPendingMessages();
+    this->messageDebounceTimer_.start(debounceMs);
+}
+
+void ChannelView::flushPendingMessages()
+{
+    if (this->pendingMessages_.empty())
+    {
+        return;
+    }
+
+    auto pending = std::move(this->pendingMessages_);
+    this->pendingMessages_.clear();
+
+    this->flushingPendingMessages_ = true;
+    for (auto &[pendingMessage, flags] : pending)
+    {
+        this->appendMessageToView(pendingMessage, flags);
+    }
+    this->flushingPendingMessages_ = false;
+}
+
+void ChannelView::appendMessageToView(
+    const MessagePtr &message, std::optional<MessageFlags> overridingFlags)
+{
     auto *messageFlags = &message->flags;
     if (overridingFlags)
     {
@@ -1403,6 +1478,15 @@ void ChannelView::messageAddedAtStart(std::vector<MessagePtr> &messages)
 void ChannelView::messageReplaced(size_t hint, const MessagePtr &prev,
                                   const MessagePtr &replacement)
 {
+    for (auto &entry : this->pendingMessages_)
+    {
+        if (entry.first == prev)
+        {
+            entry.first = replacement;
+            return;
+        }
+    }
+
     auto optItem = this->messages_.find(hint, [&](const auto &it) {
         return it->getMessagePtr() == prev;
     });
@@ -1428,6 +1512,11 @@ void ChannelView::messageReplaced(size_t hint, const MessagePtr &prev,
 
 void ChannelView::messagesUpdated()
 {
+    // The snapshot below contains every message of the backing channel,
+    // including the ones still waiting for the debounce window to close.
+    this->messageDebounceTimer_.stop();
+    this->pendingMessages_.clear();
+
     auto snapshot = this->channel_->getMessageSnapshot();
 
     this->messages_.clear();

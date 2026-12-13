@@ -348,6 +348,20 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         });
     addKeyboardModifierSetting(layout, "Pause while holding a key",
                                s.pauseChatModifier);
+    SettingWidget::intInput("Debounce new messages", s.messageDebounceMs,
+                            {
+                                .min = 0,
+                                .max = 5000,
+                                .singleStep = 50,
+                                .suffix = " ms",
+                            })
+        ->setTooltip(
+            "The first message after an idle period is shown right away. "
+            "Messages that arrive during the following window are shown "
+            "together when it expires, which can make fast chat easier to "
+            "read. Set this to 0 to show every message immediately.")
+        ->addKeywords({"batch", "coalesce", "slow"})
+        ->addTo(layout);
     layout.addDropdown<float>(
         "Mousewheel scroll speed", {"0.5x", "0.75x", "Default", "1.5x", "2x"},
         s.mouseScrollMultiplier,

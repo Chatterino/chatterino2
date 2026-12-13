@@ -2,6 +2,8 @@
 
 ## Unversioned
 
+- Minor: Added a "Debounce new messages" setting that groups incoming chat messages together (0 to 5 seconds), making fast chat easier to read. (#7468)
+
 ## 2.5.5
 
 - Minor: Update emoji data to Unicode 17.0. (#6471)
