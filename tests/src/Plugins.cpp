@@ -1680,7 +1680,9 @@ TEST_F(PluginTest, testAccounts)
 
     auto res = lua->script(R"lua(
         local current = c2.current_account()
+        print("Current login: " .. current:login())
         assert(current:login() == "testaccount_420")
+        print("Current id: " .. current:id())
         assert(current:id() == "117166826")
         assert(current:color() == nil) -- unset
         assert(not current:is_anon())
