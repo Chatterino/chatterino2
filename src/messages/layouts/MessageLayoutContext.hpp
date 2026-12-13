@@ -9,6 +9,8 @@
 #include <QColor>
 #include <QPainter>
 
+#include <vector>
+
 namespace pajlada::Signals {
 class SignalHolder;
 }  // namespace pajlada::Signals
@@ -16,6 +18,7 @@ class SignalHolder;
 namespace chatterino {
 
 class ColorProvider;
+class MessageButton;
 class Theme;
 class Settings;
 struct Selection;
@@ -85,6 +88,10 @@ struct MessageLayoutContext {
     int width = 1;
     float scale = 1;
     float imageScale = 1;
+
+    /// Message buttons enabled in the view that's laying out the message
+    /// (may be null)
+    const std::vector<MessageButton> *messageButtons = nullptr;
 };
 
 }  // namespace chatterino

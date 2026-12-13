@@ -482,6 +482,8 @@ std::unique_ptr<QMenu> SplitHeader::createMainMenu()
     menu->addAction(u"Set filters…"_s,
                     h->getDisplaySequence(HotkeyCategory::Split, "pickFilters"),
                     this->split_, &Split::setFiltersDialog);
+    menu->addAction(u"Set message buttons…"_s, this->split_,
+                    &Split::setMessageButtonsDialog);
     menu->addSeparator();
 
     auto *twitchChannel =

@@ -1150,6 +1150,8 @@ Settings::Settings(const Modes &modes, const Args &args,
                            this->nicknames);
     initializeSignalVector(this->signalHolder, this->moderationActionsSetting,
                            this->moderationActions);
+    initializeSignalVector(this->signalHolder, this->messageButtonsSetting,
+                           this->messageButtons);
     initializeSignalVector(this->signalHolder, this->loggedChannelsSetting,
                            this->loggedChannels);
 

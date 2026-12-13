@@ -65,6 +65,8 @@ public:
 
     void setFilters(const QList<QUuid> ids);
     QList<QUuid> getFilters() const;
+    void setMessageButtons(const QList<QUuid> &ids);
+    QList<QUuid> messageButtons() const;
 
     void setModerationMode(bool value);
     bool getModerationMode() const;
@@ -207,6 +209,7 @@ public Q_SLOTS:
     void openInStreamlink();
     void openWithCustomScheme();
     void setFiltersDialog();
+    void setMessageButtonsDialog();
     void showSearch(bool singleChannel);
     void openChatterList();
     void openSubPage();

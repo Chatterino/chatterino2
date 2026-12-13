@@ -25,6 +25,7 @@
 #include "widgets/ChatterListWidget.hpp"
 #include "widgets/dialogs/SelectChannelDialog.hpp"
 #include "widgets/dialogs/SelectChannelFiltersDialog.hpp"
+#include "widgets/dialogs/SelectMessageButtonsDialog.hpp"
 #include "widgets/dialogs/UserInfoPopup.hpp"
 #include "widgets/helper/ChannelView.hpp"
 #include "widgets/helper/DebugPopup.hpp"
@@ -1067,6 +1068,7 @@ void Split::popup()
     split->setChannel(this->getIndirectChannel());
     split->setModerationMode(this->getModerationMode());
     split->setFilters(this->getFilters());
+    split->setMessageButtons(this->messageButtons());
 
     window.getNotebook().getOrAddSelectedPage()->insertSplit(split);
     window.show();
@@ -1206,6 +1208,28 @@ QList<QUuid> Split::getFilters() const
     return this->view_->getFilterIds();
 }
 
+void Split::setMessageButtonsDialog()
+{
+    SelectMessageButtonsDialog d(this->messageButtons(), this);
+    d.setWindowTitle("Select message buttons");
+
+    if (d.exec() == QDialog::Accepted)
+    {
+        this->setMessageButtons(d.selection());
+        getApp()->getWindows()->queueSave();
+    }
+}
+
+void Split::setMessageButtons(const QList<QUuid> &ids)
+{
+    this->view_->setMessageButtons(ids);
+}
+
+QList<QUuid> Split::messageButtons() const
+{
+    return this->view_->messageButtonIds();
+}
+
 void Split::showSearch(bool singleChannel)
 {
     auto *popup = new SearchPopup(this, this);
@@ -1311,6 +1335,7 @@ SplitDescriptor Split::buildDescriptor() const
     SplitDescriptor descriptor;
     descriptor.moderationMode_ = this->getModerationMode();
     descriptor.filters_ = this->getFilters();
+    descriptor.messageButtons_ = this->messageButtons();
     descriptor.spellCheckOverride = this->checkSpellingOverride();
     descriptor.setChannel(this->getIndirectChannel());
 

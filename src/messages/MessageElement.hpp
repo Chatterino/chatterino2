@@ -726,12 +726,26 @@ public:
 
     TwitchModerationElement();
 
+    TwitchModerationElement(std::weak_ptr<Channel> channel,
+                            bool authorIsModerator, bool authorIsBroadcaster);
+
     void addToContainer(MessageLayoutContainer &container,
                         const MessageLayoutContext &ctx) override;
 
     QJsonObject toJson() const override;
     std::string_view type() const override;
     std::unique_ptr<MessageElement> clone() const override;
+
+private:
+    /// Returns true if moderation buttons should be shown for the author:
+    /// never for the broadcaster, and for moderators only if we're the
+    /// broadcaster. If no permission info is available, this returns true.
+    bool canModerateAuthor() const;
+
+    bool hasPermissionInfo_ = false;
+    std::weak_ptr<Channel> channel_;
+    bool authorIsModerator_ = false;
+    bool authorIsBroadcaster_ = false;
 };
 
 // Forces a linebreak

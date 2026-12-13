@@ -1849,7 +1849,6 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
     builder->flags.set(MessageFlag::Collapsed);
 
     bool senderIsBroadcaster = builder->loginName == channel->getName();
-    bool userIsStaffOrBroadcaster = channel->isBroadcaster();
 
     builder->channelName = channel->getName();
 
@@ -1901,27 +1900,14 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
         // add timestamp
         builder.emplace<TimestampElement>(builder->timestamp.time());
 
-        bool shouldAddModerationElements = [&] {
-            if (senderIsBroadcaster)
-            {
-                // You cannot timeout the broadcaster
-                return false;
-            }
-
-            if (tags.getOrEmpty("user-type") == "mod" &&
-                !userIsStaffOrBroadcaster)
-            {
-                // You cannot timeout moderators UNLESS you are Twitch Staff or the broadcaster of the channel
-                // TODO: This is actually incorrect now - Twitch Staff do not have universal permission to timeout moderators anymore
-                return false;
-            }
-
-            return true;
-        }();
-        if (shouldAddModerationElements)
-        {
-            builder.emplace<TwitchModerationElement>();
-        }
+        // The moderation element is always added, because it also shows the
+        // message buttons of the split. Moderation buttons are hidden when
+        // laying out the message for the broadcaster's messages (you cannot
+        // timeout the broadcaster) and for moderators' messages unless you
+        // are the broadcaster of the channel.
+        builder.emplace<TwitchModerationElement>(
+            channel->weak_from_this(), tags.getOrEmpty("user-type") == "mod",
+            senderIsBroadcaster);
 
         builder.appendTwitchBadges(tags, twitchChannel);
 
