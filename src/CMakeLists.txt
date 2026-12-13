@@ -323,6 +323,8 @@ set(SOURCE_FILES
         controllers/plugins/api/Menu.hpp
         controllers/plugins/api/Message.cpp
         controllers/plugins/api/Message.hpp
+        controllers/plugins/api/TwitchAccountRef.cpp
+        controllers/plugins/api/TwitchAccountRef.hpp
         controllers/plugins/api/WebSocket.cpp
         controllers/plugins/api/WebSocket.hpp
         controllers/plugins/api/WindowManager.cpp
@@ -634,6 +636,9 @@ set(SOURCE_FILES
         util/LoadPixmap.hpp
         util/OnceFlag.cpp
         util/OnceFlag.hpp
+        util/QMagicEnum.hpp
+        util/QMagicEnumQJsonValue.hpp
+        util/QMagicEnumTagged.hpp
         util/RapidjsonHelpers.cpp
         util/RapidjsonHelpers.hpp
         util/RapidJsonSerializeQSize.hpp

@@ -927,6 +927,7 @@ TEST_F(PluginTest, MessageElementFlag)
                          "Mention=0x8000000,"
                          "Misc=0x1,"
                          "ModeratorTools=0x400000,"
+                         "None=0x0,"
                          "RepliedMessage=0x100000000,"
                          "ReplyButton=0x200000000,"
                          "SubscriptionHeader=0x10000000000,"
@@ -1742,7 +1743,9 @@ TEST_F(PluginTest, testAccounts)
 
     auto res = lua->script(R"lua(
         local current = c2.current_account()
+        print("Current login: " .. current:login())
         assert(current:login() == "testaccount_420")
+        print("Current id: " .. current:id())
         assert(current:id() == "117166826")
         assert(current:color() == nil) -- unset
         assert(not current:is_anon())
