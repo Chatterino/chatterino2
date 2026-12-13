@@ -155,7 +155,7 @@ inline void testSetUnset()
     s.unset(E::Foo, E::Qox, E::Bar);
     ASSERT_EQ(s, (FE{E::Fred, E::Baz}));
 
-    s.unset(E::Fred, E::Baz, E ::Bar);
+    s.unset(E::Fred, E::Baz, E::Bar);
     ASSERT_EQ(s, FE{});
 
     s.unset(E::Baz);
@@ -183,7 +183,7 @@ inline void testSetUnset()
         s.unset(E::Foo, E::Qox, E::Bar);
         result = result && s == (FE{E::Fred, E::Baz});
 
-        s.unset(E::Fred, E::Baz, E ::Bar);
+        s.unset(E::Fred, E::Baz, E::Bar);
         result = result && s == (FE{});
 
         s.unset(E::Baz);
@@ -352,8 +352,7 @@ constexpr inline auto CONSTRUCTION_VALID = requires() { FlagsEnum<T>{}; };
 
 TEST(FlagsEnum, templateParam)
 {
-    struct S {
-    };
+    struct S {};
 
     static_assert(!CONSTRUCTION_VALID<S>);
     static_assert(!CONSTRUCTION_VALID<int>);

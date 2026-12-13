@@ -4,22 +4,24 @@
 
 #include "util/QMagicEnum.hpp"
 
+#include "common/Channel.hpp"
 #include "common/FlagsEnum.hpp"
 #include "common/Literals.hpp"
 #include "common/ThumbnailPreviewMode.hpp"
 #include "Test.hpp"
+#include "util/QMagicEnumQJsonValue.hpp"  // IWYU pragma: keep
 #include "util/QMagicEnumTagged.hpp"
 
 using namespace chatterino;
 using namespace literals;
 
+using qmagicenum::DisplayName;
 using qmagicenum::enumCast;
-using qmagicenum::enumDisplayName;
-using qmagicenum::enumDisplayNameString;
 using qmagicenum::enumFlagsName;
 using qmagicenum::enumName;
 using qmagicenum::enumNames;
 using qmagicenum::enumNameString;
+using qmagicenum::SerializedName;
 
 namespace {
 
@@ -53,6 +55,19 @@ constexpr chatterino::qmagicenum::customize_t qmagicenumDisplayName(
     {
         case MyCustom::First:
             return "First (Display Name)";
+
+        default:
+            return {};
+    }
+}
+
+constexpr chatterino::qmagicenum::customize_t qmagicenumSerializedName(
+    MyCustom value) noexcept
+{
+    switch (value)
+    {
+        case MyCustom::First:
+            return "First (Serialized Name)";
 
         default:
             return {};
@@ -144,9 +159,7 @@ TEST(QMagicEnum, flags)
     static_assert(eq(enumName<MyFlag::Four>(), u"Four"));
     static_assert(eq(enumName<MyFlag::Eight>(), u"Eight"));
 
-    static_assert(!magic_enum::enum_index<MyFlag>(MyFlag::None).has_value());
-    static_assert(eq(enumName(MyFlag::None), u""));
-
+    static_assert(checkConst(MyFlag::None, u"None"));
     static_assert(checkConst(MyFlag::One, u"One"));
     static_assert(checkConst(MyFlag::Two, u"Two"));
     static_assert(checkConst(MyFlag::Four, u"Four"));
@@ -154,7 +167,36 @@ TEST(QMagicEnum, flags)
     static_assert(checkConst(MyFlag::Eight, u"Eight"));
     static_assert(eq(enumName(static_cast<MyFlag>(16)), u""));
     static_assert(checkValues<MyFlag>(
-        {u"One", u"Two", u"Four", u"Eight", u"TwoPow9", u"TwoPow10"}));
+        {u"None", u"One", u"Two", u"Four", u"Eight", u"TwoPow9", u"TwoPow10"}));
+}
+
+TEST(QMagicEnum, QJsonValue)
+{
+    static_assert(eq(enumName<QJsonValue::Type::Null>(), u"Null"));
+    static_assert(eq(enumName<QJsonValue::Type::Bool>(), u"Bool"));
+    static_assert(eq(enumName<QJsonValue::Type::Double>(), u"Double"));
+    static_assert(eq(enumName<QJsonValue::Type::String>(), u"String"));
+    static_assert(eq(enumName<QJsonValue::Type::Array>(), u"Array"));
+    static_assert(eq(enumName<QJsonValue::Type::Object>(), u"Object"));
+    static_assert(eq(enumName<QJsonValue::Type::Undefined>(), u"Undefined"));
+
+    static_assert(checkConst(QJsonValue::Type::Null, u"Null"));
+    static_assert(checkConst(QJsonValue::Type::Bool, u"Bool"));
+    static_assert(checkConst(QJsonValue::Type::Double, u"Double"));
+    static_assert(checkConst(QJsonValue::Type::String, u"String"));
+    static_assert(checkConst(QJsonValue::Type::Array, u"Array"));
+    static_assert(checkConst(QJsonValue::Type::Object, u"Object"));
+    static_assert(checkConst(QJsonValue::Type::Undefined, u"Undefined"));
+
+    static_assert(checkValues<QJsonValue::Type>({
+        u"Null",
+        u"Bool",
+        u"Double",
+        u"String",
+        u"Array",
+        u"Object",
+        u"Undefined",
+    }));
 }
 
 TEST(QMagicEnum, enumNameString)
@@ -165,7 +207,7 @@ TEST(QMagicEnum, enumNameString)
     ASSERT_EQ(enumNameString<MyFlag::Four>(), u"Four");
 
     ASSERT_EQ(enumNameString(MyEnum::Bar), u"Bar");
-    ASSERT_EQ(enumNameString(MyFlag::None), u"");
+    ASSERT_EQ(enumNameString(MyFlag::None), u"None");
     ASSERT_EQ(enumNameString(MyFlag::One), u"One");
     ASSERT_EQ(enumNameString(MyCustom::Second), u"mysecond.*");
     ASSERT_EQ(enumNameString(OpenTwo), u"OpenTwo");
@@ -223,47 +265,57 @@ TEST(QMagicEnum, caseInsensitive)
 TEST(QMagicEnumTagged, displayName)
 {
     // MyCustom has a display name specialization for First, but not for Default or Second
-    static_assert(eq(enumDisplayName<MyCustom::Default>(), u"Default"));
-    static_assert(eq(enumDisplayName(MyCustom::Default), u"Default"));
-    static_assert(eq(enumDisplayName(static_cast<MyCustom>(1)), u"Default"));
+    static_assert(eq(DisplayName::enumName<MyCustom::Default>(), u"Default"));
+    static_assert(eq(DisplayName::enumName(MyCustom::Default), u"Default"));
     static_assert(
-        eq(enumDisplayName<MyCustom::First>(), u"First (Display Name)"));
+        eq(DisplayName::enumName(static_cast<MyCustom>(1)), u"Default"));
     static_assert(
-        eq(enumDisplayName(MyCustom::First), u"First (Display Name)"));
+        eq(DisplayName::enumName<MyCustom::First>(), u"First (Display Name)"));
     static_assert(
-        eq(enumDisplayName(static_cast<MyCustom>(4)), u"First (Display Name)"));
-    static_assert(eq(enumDisplayName<MyCustom::Second>(), u"mysecond.*"));
-    static_assert(eq(enumDisplayName(MyCustom::Second), u"mysecond.*"));
-    static_assert(eq(enumDisplayName(static_cast<MyCustom>(9)), u"mysecond.*"));
+        eq(DisplayName::enumName(MyCustom::First), u"First (Display Name)"));
+    static_assert(eq(DisplayName::enumName(static_cast<MyCustom>(4)),
+                     u"First (Display Name)"));
+    static_assert(eq(DisplayName::enumName<MyCustom::Second>(), u"mysecond.*"));
+    static_assert(eq(DisplayName::enumName(MyCustom::Second), u"mysecond.*"));
+    static_assert(
+        eq(DisplayName::enumName(static_cast<MyCustom>(9)), u"mysecond.*"));
 
     // MyFlag does not have a display name specialization
-    static_assert(eq(enumDisplayName<MyFlag::None>(), u"None"));
-    static_assert(eq(enumDisplayName<MyFlag::One>(), u"One"));
-    static_assert(eq(enumDisplayName<MyFlag::Two>(), u"Two"));
-    static_assert(eq(enumDisplayName<MyFlag::Four>(), u"Four"));
+    static_assert(eq(DisplayName::enumName<MyFlag::None>(), u"None"));
+    static_assert(eq(DisplayName::enumName<MyFlag::One>(), u"One"));
+    static_assert(eq(DisplayName::enumName<MyFlag::Two>(), u"Two"));
+    static_assert(eq(DisplayName::enumName<MyFlag::Four>(), u"Four"));
 }
 
 TEST(QMagicEnumTagged, enumDisplayNameString)
 {
-    auto withSpecDN = enumDisplayNameString<MyCustom::First>();
+    auto withSpecDN = DisplayName::enumNameString<MyCustom::First>();
     ASSERT_EQ(withSpecDN, u"First (Display Name)");
+    auto withSpecSN = SerializedName::enumNameString<MyCustom::First>();
+    ASSERT_EQ(withSpecSN, u"First (Serialized Name)");
 
     auto withSpec = enumName<MyCustom::First>();
     ASSERT_EQ(withSpec, u"myfirst");
 
-    auto withoutSpecDN = enumDisplayNameString<MyFlag::Eight>();
+    auto withoutSpecDN = DisplayName::enumNameString<MyFlag::Eight>();
     ASSERT_EQ(withoutSpecDN, u"Eight");
+    auto withoutSpecSN = SerializedName::enumNameString<MyFlag::Eight>();
+    ASSERT_EQ(withoutSpecSN, u"Eight");
 
     auto withoutSpec = enumName<MyFlag::Eight>();
     ASSERT_EQ(withoutSpec, u"Eight");
 
-    auto secondWithSpecDN = enumDisplayNameString<MyCustom::Second>();
+    auto secondWithSpecDN = DisplayName::enumNameString<MyCustom::Second>();
     ASSERT_EQ(secondWithSpecDN, u"mysecond.*");
+    auto secondWithSpecSN = SerializedName::enumNameString<MyCustom::Second>();
+    ASSERT_EQ(secondWithSpecSN, u"mysecond.*");
 
     auto secondWithSpec = enumName<MyCustom::Second>();
     ASSERT_EQ(secondWithSpec, u"mysecond.*");
 
-    ASSERT_EQ(
-        qmagicenum::enumDisplayNameString<ThumbnailPreviewMode::DontShow>(),
-        u"Don't show");
+    ASSERT_EQ(DisplayName::enumNameString<ThumbnailPreviewMode::DontShow>(),
+              u"Don't show");
+
+    ASSERT_EQ(SerializedName::enumNameString<Channel::Type::TwitchWatching>(),
+              u"watching");
 }
