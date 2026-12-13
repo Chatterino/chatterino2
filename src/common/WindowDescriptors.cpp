@@ -98,6 +98,7 @@ SplitDescriptor SplitDescriptor::loadFromJSON(const QJsonObject &root)
         descriptor.channelName_ = data.value("name").toString();
     }
     descriptor.filters_ = loadFilters(root.value("filters"));
+    descriptor.messageButtons_ = loadFilters(root.value("messageButtons"));
 
     auto spellOverride = root["checkSpelling"];
     if (spellOverride.isBool())
@@ -123,6 +124,10 @@ QJsonObject SplitDescriptor::toJson() const
     obj.insert("data", data);
 
     obj.insert("filters", encodeFilters(this->filters_));
+    if (!this->messageButtons_.isEmpty())
+    {
+        obj.insert("messageButtons", encodeFilters(this->messageButtons_));
+    }
 
     if (this->spellCheckOverride.has_value())
     {

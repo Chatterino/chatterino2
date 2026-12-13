@@ -55,6 +55,9 @@ struct SplitDescriptor {
 
     QList<QUuid> filters_;
 
+    // IDs of the message buttons shown in this split
+    QList<QUuid> messageButtons_;
+
     static SplitDescriptor loadFromJSON(const QJsonObject &root);
 
     QJsonObject toJson() const;

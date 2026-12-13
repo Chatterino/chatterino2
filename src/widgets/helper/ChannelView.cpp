@@ -11,6 +11,7 @@
 #include "controllers/commands/Command.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/filters/FilterSet.hpp"
+#include "controllers/messagebuttons/MessageButton.hpp"
 #include "debug/Benchmark.hpp"
 #include "messages/Emote.hpp"
 #include "messages/Image.hpp"
@@ -459,6 +460,14 @@ void ChannelView::initializeScrollbar()
 
 void ChannelView::initializeSignals()
 {
+    this->signalHolder_.managedConnect(
+        getSettings()->messageButtons.delayedItemsChanged, [this] {
+            if (!this->messageButtonIds_.isEmpty())
+            {
+                this->updateMessageButtons();
+            }
+        });
+
     this->signalHolder_.managedConnect(getApp()->getWindows()->wordFlagsChanged,
                                        [this] {
                                            this->queueLayout();
@@ -803,6 +812,7 @@ void ChannelView::layoutVisibleMessages(
                     .scale = this->scale(),
                     .imageScale = this->scale() *
                                   static_cast<float>(this->devicePixelRatio()),
+                    .messageButtons = this->messageButtons_.get(),
                 },
                 this->bufferInvalidationQueued_);
 
@@ -845,6 +855,7 @@ void ChannelView::updateScrollbar(const std::vector<MessageLayoutPtr> &messages,
                 .scale = this->scale(),
                 .imageScale = this->scale() *
                               static_cast<float>(this->devicePixelRatio()),
+                .messageButtons = this->messageButtons_.get(),
             },
             false);
 
@@ -1216,6 +1227,44 @@ void ChannelView::setFilters(const QList<QUuid> &ids)
     this->channelFilters_ = std::make_shared<FilterSet>(ids);
 
     this->updateID();
+}
+
+void ChannelView::setMessageButtons(const QList<QUuid> &ids)
+{
+    this->messageButtonIds_ = ids;
+    this->updateMessageButtons();
+}
+
+const QList<QUuid> &ChannelView::messageButtonIds() const
+{
+    return this->messageButtonIds_;
+}
+
+void ChannelView::updateMessageButtons()
+{
+    if (this->messageButtonIds_.isEmpty())
+    {
+        this->messageButtons_.reset();
+    }
+    else
+    {
+        // keep the order of the buttons from the settings
+        auto buttons = std::make_shared<std::vector<MessageButton>>();
+        for (const auto &button : *getSettings()->messageButtons.readOnly())
+        {
+            if (this->messageButtonIds_.contains(button.id()))
+            {
+                buttons->push_back(button);
+            }
+        }
+        this->messageButtons_ = std::move(buttons);
+    }
+
+    for (const auto &layout : this->messages_.getSnapshot())
+    {
+        layout->flags.set(MessageLayoutFlag::RequiresLayout);
+    }
+    this->queueLayout();
 }
 
 QList<QUuid> ChannelView::getFilterIds() const

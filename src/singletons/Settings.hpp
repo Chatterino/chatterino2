@@ -17,6 +17,7 @@
 #include "controllers/highlights/types/AnyHighlightForward.hpp"
 #include "controllers/ignores/IgnorePhrase.hpp"
 #include "controllers/logging/ChannelLog.hpp"
+#include "controllers/messagebuttons/MessageButton.hpp"
 #include "controllers/moderationactions/ModerationAction.hpp"
 #include "controllers/nicknames/Nickname.hpp"
 #include "controllers/sound/ISoundController.hpp"
@@ -771,6 +772,8 @@ private:
     ChatterinoSetting<std::vector<Nickname>> nicknamesSetting = {"/nicknames"};
     ChatterinoSetting<std::vector<ModerationAction>> moderationActionsSetting =
         {"/moderation/actions"};
+    ChatterinoSetting<std::vector<MessageButton>> messageButtonsSetting = {
+        "/messageButtons/buttons"};
     ChatterinoSetting<std::vector<ChannelLog>> loggedChannelsSetting = {
         "/logging/channels"};
     SignalVector<QString> mutedChannels;
@@ -813,6 +816,7 @@ public:
     SignalVector<FilterRecordPtr> filterRecords;
     SignalVector<Nickname> nicknames;
     SignalVector<ModerationAction> moderationActions;
+    SignalVector<MessageButton> messageButtons;
     SignalVector<ChannelLog> loggedChannels;
 
     bool isBlacklistedUser(const QString &username);

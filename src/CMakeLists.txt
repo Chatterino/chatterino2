@@ -271,6 +271,11 @@ set(SOURCE_FILES
         controllers/ignores/IgnorePhrase.cpp
         controllers/ignores/IgnorePhrase.hpp
 
+        controllers/messagebuttons/MessageButton.cpp
+        controllers/messagebuttons/MessageButton.hpp
+        controllers/messagebuttons/MessageButtonModel.cpp
+        controllers/messagebuttons/MessageButtonModel.hpp
+
         controllers/moderationactions/ModerationAction.cpp
         controllers/moderationactions/ModerationAction.hpp
         controllers/moderationactions/ModerationActionModel.cpp
@@ -784,6 +789,8 @@ set(SOURCE_FILES
         widgets/dialogs/SelectChannelDialog.hpp
         widgets/dialogs/SelectChannelFiltersDialog.cpp
         widgets/dialogs/SelectChannelFiltersDialog.hpp
+        widgets/dialogs/SelectMessageButtonsDialog.cpp
+        widgets/dialogs/SelectMessageButtonsDialog.hpp
         widgets/dialogs/SettingsDialog.cpp
         widgets/dialogs/SettingsDialog.hpp
         widgets/dialogs/UpdateDialog.cpp
@@ -898,6 +905,8 @@ set(SOURCE_FILES
         widgets/settingspages/IgnoresPage.hpp
         widgets/settingspages/KeyboardSettingsPage.cpp
         widgets/settingspages/KeyboardSettingsPage.hpp
+        widgets/settingspages/MessageButtonsPage.cpp
+        widgets/settingspages/MessageButtonsPage.hpp
         widgets/settingspages/ModerationPage.cpp
         widgets/settingspages/ModerationPage.hpp
         widgets/settingspages/NicknamesPage.cpp

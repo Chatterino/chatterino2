@@ -5,8 +5,10 @@
 #include "messages/MessageElement.hpp"
 
 #include "Application.hpp"
+#include "common/Channel.hpp"
 #include "common/Literals.hpp"
 #include "controllers/emotes/EmoteController.hpp"
+#include "controllers/messagebuttons/MessageButton.hpp"
 #include "controllers/moderationactions/ModerationAction.hpp"
 #include "debug/Benchmark.hpp"
 #include "messages/Emote.hpp"
@@ -1435,32 +1437,89 @@ TwitchModerationElement::TwitchModerationElement()
 {
 }
 
+TwitchModerationElement::TwitchModerationElement(std::weak_ptr<Channel> channel,
+                                                 bool authorIsModerator,
+                                                 bool authorIsBroadcaster)
+    : MessageElement(MessageElementFlag::ModeratorTools)
+    , hasPermissionInfo_(true)
+    , channel_(std::move(channel))
+    , authorIsModerator_(authorIsModerator)
+    , authorIsBroadcaster_(authorIsBroadcaster)
+{
+}
+
+bool TwitchModerationElement::canModerateAuthor() const
+{
+    if (!this->hasPermissionInfo_)
+    {
+        return true;
+    }
+
+    if (this->authorIsBroadcaster_)
+    {
+        return false;
+    }
+
+    if (this->authorIsModerator_)
+    {
+        auto channel = this->channel_.lock();
+        return channel != nullptr && channel->isBroadcaster();
+    }
+
+    return true;
+}
+
 void TwitchModerationElement::addToContainer(MessageLayoutContainer &container,
                                              const MessageLayoutContext &ctx)
 {
-    if (ctx.flags.has(MessageElementFlag::ModeratorTools))
+    const bool showModerationButtons =
+        ctx.flags.has(MessageElementFlag::ModeratorTools);
+    const bool showMessageButtons =
+        ctx.messageButtons != nullptr && !ctx.messageButtons->empty();
+
+    if (!showModerationButtons && !showMessageButtons)
     {
-        QSizeF size{
-            container.getScale() * 16,
-            container.getScale() * 16,
-        };
+        return;
+    }
+
+    QSizeF size{
+        container.getScale() * 16,
+        container.getScale() * 16,
+    };
+
+    auto addButton = [&](const std::optional<ImagePtr> &image,
+                         const QString &line1, const QString &line2,
+                         const QString &action) {
+        if (image)
+        {
+            container.addElement((new ImageLayoutElement(*this, *image, size))
+                                     ->setLink(Link(Link::UserAction, action)));
+        }
+        else
+        {
+            container.addElement(
+                (new TextIconLayoutElement(*this, line1, line2,
+                                           container.getScale(), size))
+                    ->setLink(Link(Link::UserAction, action)));
+        }
+    };
+
+    if (showModerationButtons && this->canModerateAuthor())
+    {
         auto actions = getSettings()->moderationActions.readOnly();
         for (const auto &action : *actions)
         {
-            if (const auto &image = action.getImage())
-            {
-                container.addElement(
-                    (new ImageLayoutElement(*this, *image, size))
-                        ->setLink(Link(Link::UserAction, action.getAction())));
-            }
-            else
-            {
-                container.addElement(
-                    (new TextIconLayoutElement(*this, action.getLine1(),
-                                               action.getLine2(),
-                                               container.getScale(), size))
-                        ->setLink(Link(Link::UserAction, action.getAction())));
-            }
+            addButton(action.getImage(), action.getLine1(), action.getLine2(),
+                      action.getAction());
+        }
+    }
+
+    if (showMessageButtons)
+    {
+        for (const auto &button : *ctx.messageButtons)
+        {
+            addButton(button.image(), button.line1(), button.line2(),
+                      button.action());
         }
     }
 }
@@ -1481,6 +1540,10 @@ std::string_view TwitchModerationElement::type() const
 std::unique_ptr<MessageElement> TwitchModerationElement::clone() const
 {
     auto elem = std::make_unique<TwitchModerationElement>();
+    elem->hasPermissionInfo_ = this->hasPermissionInfo_;
+    elem->channel_ = this->channel_;
+    elem->authorIsModerator_ = this->authorIsModerator_;
+    elem->authorIsBroadcaster_ = this->authorIsBroadcaster_;
     elem->cloneFrom(*this);
     return elem;
 }

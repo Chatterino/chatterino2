@@ -49,6 +49,7 @@ struct Link;
 class MessageLayoutElement;
 class Split;
 class FilterSet;
+class MessageButton;
 using FilterSetPtr = std::shared_ptr<FilterSet>;
 
 class LinkInfo;
@@ -183,6 +184,9 @@ public:
     void setFilters(const QList<QUuid> &ids);
     QList<QUuid> getFilterIds() const;
     FilterSetPtr getFilterSet() const;
+
+    void setMessageButtons(const QList<QUuid> &ids);
+    const QList<QUuid> &messageButtonIds() const;
 
     /// @brief The channel this is derived from
     ///
@@ -443,6 +447,12 @@ private:
     bool showScrollBar_ = false;
 
     FilterSetPtr channelFilters_;
+
+    /// Resolves messageButtonIds_ to the buttons defined in the settings and
+    /// re-lays out all messages
+    void updateMessageButtons();
+    QList<QUuid> messageButtonIds_;
+    std::shared_ptr<const std::vector<MessageButton>> messageButtons_;
 
     // Returns true if message should be included
     bool shouldIncludeMessage(const MessagePtr &message) const;

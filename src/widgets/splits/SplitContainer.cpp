@@ -887,6 +887,7 @@ void SplitContainer::applyFromDescriptorRecursively(
         split->setChannel(splitNode.decodeChannel());
         split->setModerationMode(splitNode.moderationMode_);
         split->setFilters(splitNode.filters_);
+        split->setMessageButtons(splitNode.messageButtons_);
         split->setCheckSpellingOverride(splitNode.spellCheckOverride);
 
         this->insertSplit(split);
@@ -921,6 +922,7 @@ void SplitContainer::applyFromDescriptorRecursively(
                 const auto &splitNode = *inner;
                 auto *split = new Split(this);
                 split->setFilters(splitNode.filters_);
+                split->setMessageButtons(splitNode.messageButtons_);
                 split->setChannel(splitNode.decodeChannel());
                 split->setModerationMode(splitNode.moderationMode_);
                 split->setCheckSpellingOverride(splitNode.spellCheckOverride);
