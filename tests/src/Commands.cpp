@@ -15,6 +15,7 @@
 #include "mocks/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Settings.hpp"
 #include "Test.hpp"
 
@@ -65,6 +66,24 @@ public:
     CommandController commands;
     mock::MockTwitchIrcServer twitch;
     mock::EmoteController emotes;
+};
+
+/// Uses the real TwitchIrcServer (without connecting it), so messages sent in
+/// its channels end up in Helix.
+class HelixChatApplication : public MockApplication
+{
+public:
+    HelixChatApplication()
+    {
+        this->settings.chatSendProtocol = QStringLiteral("helix");
+    }
+
+    ITwitchIrcServer *getTwitch() override
+    {
+        return &this->ircServer;
+    }
+
+    TwitchIrcServer ircServer;
 };
 
 }  // namespace
@@ -1215,7 +1234,7 @@ TEST(Commands, customCommands)
 
 TEST(Commands, customCommandOnMessage)
 {
-    MockApplication app;
+    HelixChatApplication app;
 
     StrictMock<mock::Helix> mockHelix;
     initializeHelix(&mockHelix);
@@ -1230,13 +1249,10 @@ TEST(Commands, customCommandOnMessage)
     twitch.load();
     ASSERT_TRUE(twitch.isLoggedIn());
 
-    auto channel = std::make_shared<TwitchChannel>("pajlada");
-    std::vector<std::pair<QString, QString>> replies;
-    std::ignore = channel->sendReplySignal.connect(
-        [&](const QString &text, const QString &id, bool &sent) {
-            replies.emplace_back(text, id);
-            sent = true;
-        });
+    auto channel = std::dynamic_pointer_cast<TwitchChannel>(
+        app.getTwitch()->getOrAddChannel("pajlada"));
+    ASSERT_NE(channel, nullptr);
+    channel->setRoomId("11148817");
 
     auto *commands = app.getCommands();
     commands->items.append(Command("/plain", "hi {user.name}"));
@@ -1248,14 +1264,17 @@ TEST(Commands, customCommandOnMessage)
 
     EXPECT_EQ(commands->execCommand("/plain", channel, false, message.get()),
               "hi forsen");
-    EXPECT_TRUE(replies.empty());
 
+    EXPECT_CALL(mockHelix, sendChatMessage(_, _, _))
+        .WillOnce(
+            [](const HelixSendMessageArgs &args, const auto &, const auto &) {
+                EXPECT_EQ(args.broadcasterID, "11148817");
+                EXPECT_EQ(args.senderID, "117166826");
+                EXPECT_EQ(args.message, "hello");
+                EXPECT_EQ(args.replyParentMessageID, "message-id");
+            });
     EXPECT_EQ(commands->execCommand("/byid", channel, false, message.get()),
               "");
-    std::vector<std::pair<QString, QString>> expected{
-        {"hello", "message-id"},
-    };
-    EXPECT_EQ(replies, expected);
 
     EXPECT_EQ(commands->execCommand("/plain", channel, false), "hi ");
 }
