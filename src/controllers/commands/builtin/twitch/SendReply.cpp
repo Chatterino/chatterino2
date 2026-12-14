@@ -77,10 +77,7 @@ QString sendReplyToID(const CommandContext &ctx)
 
     if (ctx.words.size() < 3 || ctx.words[1].isEmpty())
     {
-        ctx.channel->addSystemMessage(
-            "Usage: /replyto <message-id> <message> - Replies to the message "
-            "with the given ID (e.g. /replyto {msg.id} hi in custom commands "
-            "and moderation buttons).");
+        ctx.channel->addSystemMessage("Usage: /replyto <message-id> <message>");
         return "";
     }
 
