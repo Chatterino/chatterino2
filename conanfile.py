@@ -9,7 +9,7 @@ class Chatterino(ConanFile):
     requires = "boost/1.91.0", "hunspell/1.7.5", "openssl/3.6.5"
     settings = "os", "compiler", "build_type", "arch"
     default_options = {
-        "&:with_benchmark": False,
+        "with_benchmark": False,
         "openssl*:shared": True,
         "boost*:header_only": True,
         "hunspell*:shared": False,
