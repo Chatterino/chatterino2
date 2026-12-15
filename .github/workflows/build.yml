@@ -256,8 +256,7 @@ jobs:
               -s build_type=RelWithDebInfo `
               -c tools.cmake.cmaketoolchain:generator="NMake Makefiles" `
               -b missing `
-              --output-folder=. `
-              -o with_openssl3="True"
+              --output-folder=.
         shell: powershell
 
       - name: Build (Windows)
