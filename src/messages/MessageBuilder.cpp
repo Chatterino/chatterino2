@@ -205,29 +205,10 @@ std::optional<QJsonObject> pinnedMessageBadgeCache()
             return std::nullopt;
         }
 
-        const auto cache = parsePinnedMessageBadgeCache(data, cachePath);
-        if (cache &&
-            !getSettings()->legacyPinnedMessageBadgeCache.getValue().isEmpty())
-        {
-            getSettings()->legacyPinnedMessageBadgeCache.setValue(QString{});
-        }
-        return cache;
+        return parsePinnedMessageBadgeCache(data, cachePath);
     }
 
-    const auto legacyCache =
-        getSettings()->legacyPinnedMessageBadgeCache.getValue();
-    if (legacyCache.isEmpty())
-    {
-        return QJsonObject{};
-    }
-
-    const auto cache =
-        parsePinnedMessageBadgeCache(legacyCache.toUtf8(), u"settings.json"_s);
-    if (cache && writePinnedMessageBadgeCache(*cache))
-    {
-        getSettings()->legacyPinnedMessageBadgeCache.setValue(QString{});
-    }
-    return cache;
+    return QJsonObject{};
 }
 
 std::optional<PinnedMessageBadgeMetadata> loadPinnedMessageBadgeMetadata(
@@ -333,10 +314,7 @@ void savePinnedMessageBadgeMetadata(const TwitchChannel &channel,
         cache->erase(oldest);
     }
 
-    if (writePinnedMessageBadgeCache(*cache))
-    {
-        getSettings()->legacyPinnedMessageBadgeCache.setValue(QString{});
-    }
+    writePinnedMessageBadgeCache(*cache);
 }
 
 /// MessageFlag::Subscription message types
