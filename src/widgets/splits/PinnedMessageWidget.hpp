@@ -12,7 +12,6 @@
 
 #include <memory>
 
-class QLabel;
 class QScrollArea;
 class QMenu;
 
@@ -20,6 +19,7 @@ namespace chatterino {
 
 class TwitchChannel;
 class DrawnButton;
+class PinnedMessageBody;
 
 /**
  * Banner shown between the split header and the chat view that
@@ -49,7 +49,7 @@ protected:
 
 private:
     void refresh();
-    void updateFooter();
+    void updateHeader();
     /// Builds the moderator menu shown when clicking the menu button.
     std::unique_ptr<QMenu> buildModMenu();
     void tickProgress();
@@ -65,6 +65,7 @@ private:
 
     TwitchChannel *channel_ = nullptr;
     pajlada::Signals::SignalHolder signalHolder_;
+    pajlada::Signals::SignalHolder settingsHolder_;
 
     // Header row
     /// Mod Menu.
@@ -72,9 +73,7 @@ private:
 
     // Body
     QScrollArea *messageScrollArea_ = nullptr;
-    QLabel *messageLabel_ = nullptr;
-    QLabel *footerLabel_ = nullptr;
-    pajlada::Signals::SignalHolder settingsHolder_;
+    PinnedMessageBody *messageBody_ = nullptr;
 
     QTimer *progressTimer_ = nullptr;
     QTimer *autoHideTimer_ = nullptr;

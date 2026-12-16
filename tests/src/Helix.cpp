@@ -8,6 +8,7 @@
 #include "Test.hpp"
 
 #include <QColor>
+#include <QJsonDocument>
 
 namespace chatterino {
 
@@ -47,6 +48,43 @@ TEST(HelixMinimalUser, Formatted)
     EXPECT_EQ(nymn.formatted(UsernameAndLocalizedName), "NymN");
 
     // clang-format on
+}
+
+TEST(HelixPinnedChatMessage, ParsesEmoteFragments)
+{
+    const auto json = QJsonDocument::fromJson(
+        R"({
+            "sender_user_id": "1",
+            "sender_user_login": "viewer",
+            "sender_user_name": "Viewer",
+            "pinned_by_user_id": "2",
+            "pinned_by_user_login": "streamer",
+            "pinned_by_user_name": "Streamer",
+            "message_id": "message-id",
+            "message": {
+                "text": "Hi Kappa!",
+                "fragments": [
+                    {"type": "text", "text": "Hi ", "emote": null},
+                    {
+                        "type": "emote",
+                        "text": "Kappa",
+                        "emote": {"id": "25"}
+                    },
+                    {"type": "text", "text": "!", "emote": null}
+                ]
+            },
+            "starts_at": "2024-01-01T00:00:00Z",
+            "ends_at": ""
+        })");
+    const HelixPinnedChatMessage message{json.object()};
+
+    ASSERT_EQ(message.fragments.size(), 3);
+    EXPECT_EQ(message.fragments[0].text, "Hi ");
+    EXPECT_TRUE(message.fragments[0].emoteID.isEmpty());
+    EXPECT_EQ(message.fragments[1].text, "Kappa");
+    EXPECT_EQ(message.fragments[1].emoteID, "25");
+    EXPECT_EQ(message.fragments[2].text, "!");
+    EXPECT_TRUE(message.fragments[2].emoteID.isEmpty());
 }
 
 }  // namespace chatterino

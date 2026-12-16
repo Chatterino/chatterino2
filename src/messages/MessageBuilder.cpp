@@ -58,7 +58,13 @@
 #include <QColor>
 #include <QDateTime>
 #include <QDebug>
+#include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QJsonParseError>
+#include <QSaveFile>
 #include <QStringBuilder>
 #include <QTimeZone>
 
@@ -99,6 +105,239 @@ const std::unordered_map<QString, HypeChatPaidLevel> HYPE_CHAT_PAID_LEVEL{
     {u"SEVEN"_s, {2h, 7}},   {u"EIGHT"_s, {3h, 8}},
     {u"NINE"_s, {4h, 9}},    {u"TEN"_s, {5h, 10}},
 };
+
+struct PinnedMessageBadgeMetadata {
+    QColor usernameColor;
+    std::vector<TwitchBadge> twitchBadges;
+    std::unordered_map<QString, QString> twitchBadgeInfos;
+};
+
+constexpr qsizetype PINNED_MESSAGE_BADGE_CACHE_LIMIT = 256;
+constexpr QStringView PINNED_MESSAGE_BADGE_CACHE_FILE =
+    u"pinned-message-badge-cache.json";
+
+QString pinnedMessageBadgeCacheKey(const TwitchChannel &channel,
+                                   const QString &messageID)
+{
+    return channel.roomId() + ':' + messageID;
+}
+
+std::optional<QJsonObject> parsePinnedMessageBadgeCache(const QByteArray &data,
+                                                        const QString &source)
+{
+    if (data.isEmpty())
+    {
+        return QJsonObject{};
+    }
+
+    QJsonParseError error{};
+    const auto document = QJsonDocument::fromJson(data, &error);
+    if (error.error != QJsonParseError::NoError)
+    {
+        qCWarning(chatterinoTwitch)
+            << "Failed to parse pinned message badge cache from" << source
+            << ':' << error.errorString();
+        return std::nullopt;
+    }
+    if (!document.isObject())
+    {
+        qCWarning(chatterinoTwitch)
+            << "Pinned message badge cache from" << source
+            << "does not contain a JSON object";
+        return std::nullopt;
+    }
+
+    return document.object();
+}
+
+bool writePinnedMessageBadgeCache(const QJsonObject &cache)
+{
+    QSaveFile file(getApp()->getPaths().cacheFilePath(
+        PINNED_MESSAGE_BADGE_CACHE_FILE.toString()));
+    if (!file.open(QIODevice::WriteOnly))
+    {
+        qCWarning(chatterinoTwitch)
+            << "Failed to open pinned message badge cache for writing:"
+            << file.errorString();
+        return false;
+    }
+
+    const auto data = QJsonDocument(cache).toJson(QJsonDocument::Compact);
+    if (file.write(data) != data.size())
+    {
+        qCWarning(chatterinoTwitch)
+            << "Failed to write pinned message badge cache:"
+            << file.errorString();
+        file.cancelWriting();
+        return false;
+    }
+    if (!file.commit())
+    {
+        qCWarning(chatterinoTwitch)
+            << "Failed to save pinned message badge cache:"
+            << file.errorString();
+        return false;
+    }
+    return true;
+}
+
+std::optional<QJsonObject> pinnedMessageBadgeCache()
+{
+    const auto cachePath = getApp()->getPaths().cacheFilePath(
+        PINNED_MESSAGE_BADGE_CACHE_FILE.toString());
+    QFile file(cachePath);
+    if (file.exists())
+    {
+        if (!file.open(QIODevice::ReadOnly))
+        {
+            qCWarning(chatterinoTwitch)
+                << "Failed to open pinned message badge cache:"
+                << file.errorString();
+            return std::nullopt;
+        }
+
+        const auto data = file.readAll();
+        if (file.error() != QFileDevice::NoError)
+        {
+            qCWarning(chatterinoTwitch)
+                << "Failed to read pinned message badge cache:"
+                << file.errorString();
+            return std::nullopt;
+        }
+
+        const auto cache = parsePinnedMessageBadgeCache(data, cachePath);
+        if (cache &&
+            !getSettings()->legacyPinnedMessageBadgeCache.getValue().isEmpty())
+        {
+            getSettings()->legacyPinnedMessageBadgeCache.setValue(QString{});
+        }
+        return cache;
+    }
+
+    const auto legacyCache =
+        getSettings()->legacyPinnedMessageBadgeCache.getValue();
+    if (legacyCache.isEmpty())
+    {
+        return QJsonObject{};
+    }
+
+    const auto cache =
+        parsePinnedMessageBadgeCache(legacyCache.toUtf8(), u"settings.json"_s);
+    if (cache && writePinnedMessageBadgeCache(*cache))
+    {
+        getSettings()->legacyPinnedMessageBadgeCache.setValue(QString{});
+    }
+    return cache;
+}
+
+std::optional<PinnedMessageBadgeMetadata> loadPinnedMessageBadgeMetadata(
+    const TwitchChannel &channel, const QString &messageID)
+{
+    const auto cache = pinnedMessageBadgeCache();
+    if (!cache)
+    {
+        return std::nullopt;
+    }
+
+    const auto entry =
+        cache->value(pinnedMessageBadgeCacheKey(channel, messageID)).toObject();
+    if (entry.isEmpty())
+    {
+        return std::nullopt;
+    }
+
+    PinnedMessageBadgeMetadata metadata;
+    metadata.usernameColor = QColor(entry.value("usernameColor").toString());
+
+    for (const auto &badgeValue : entry.value("twitchBadges").toArray())
+    {
+        const auto badgeObject = badgeValue.toObject();
+        const auto key = badgeObject.value("key").toString();
+        const auto value = badgeObject.value("value").toString();
+        if (!key.isEmpty() && !value.isEmpty())
+        {
+            metadata.twitchBadges.emplace_back(key, value);
+        }
+    }
+
+    const auto badgeInfos = entry.value("twitchBadgeInfos").toObject();
+    for (auto it = badgeInfos.begin(); it != badgeInfos.end(); ++it)
+    {
+        metadata.twitchBadgeInfos.emplace(it.key(), it.value().toString());
+    }
+
+    return metadata;
+}
+
+void savePinnedMessageBadgeMetadata(const TwitchChannel &channel,
+                                    const Message &message)
+{
+    if (channel.roomId().isEmpty() || message.id.isEmpty())
+    {
+        return;
+    }
+
+    auto cache = pinnedMessageBadgeCache();
+    if (!cache)
+    {
+        return;
+    }
+
+    QJsonArray twitchBadges;
+    for (const auto &badge : message.twitchBadges)
+    {
+        twitchBadges.append(QJsonObject{
+            {"key", badge.key_},
+            {"value", badge.value_},
+        });
+    }
+
+    QJsonObject badgeInfos;
+    for (const auto &[key, value] : message.twitchBadgeInfos)
+    {
+        badgeInfos.insert(key, value);
+    }
+
+    const auto cacheKey = pinnedMessageBadgeCacheKey(channel, message.id);
+    cache->insert(
+        cacheKey,
+        QJsonObject{
+            {"cachedAt", QDateTime::currentMSecsSinceEpoch()},
+            {"usernameColor", message.usernameColor.isValid()
+                                  ? message.usernameColor.name(QColor::HexArgb)
+                                  : QString{}},
+            {"twitchBadges", twitchBadges},
+            {"twitchBadgeInfos", badgeInfos},
+        });
+
+    while (cache->size() > PINNED_MESSAGE_BADGE_CACHE_LIMIT)
+    {
+        auto oldest = cache->begin();
+        for (auto it = cache->begin(); it != cache->end(); ++it)
+        {
+            const auto cachedAt = it.value()
+                                      .toObject()
+                                      .value("cachedAt")
+                                      .toVariant()
+                                      .toLongLong();
+            const auto oldestCachedAt = oldest.value()
+                                            .toObject()
+                                            .value("cachedAt")
+                                            .toVariant()
+                                            .toLongLong();
+            if (cachedAt < oldestCachedAt)
+            {
+                oldest = it;
+            }
+        }
+        cache->erase(oldest);
+    }
+
+    if (writePinnedMessageBadgeCache(*cache))
+    {
+        getSettings()->legacyPinnedMessageBadgeCache.setValue(QString{});
+    }
+}
 
 /// MessageFlag::Subscription message types
 const QSet<QString> SUB_MESSAGE_TYPES{
@@ -1801,6 +2040,135 @@ MessagePtrMut MessageBuilder::makeCurrentPinnedMessage(
         ->setLink({Link::JumpToMessage, pin.messageID});
     builder->messageText = pinMessageText;
     builder->searchText = pinMessageText;
+    return builder.release();
+}
+
+MessagePtrMut MessageBuilder::makePinnedMessageBody(
+    TwitchChannel &channel, const HelixPinnedChatMessage &pin)
+{
+    MessageBuilder builder;
+    bool copiedUsername = false;
+    bool copiedContent = false;
+    if (auto sourceMessage = channel.findMessageByID(pin.messageID))
+    {
+        savePinnedMessageBadgeMetadata(channel, *sourceMessage);
+        builder->loginName = sourceMessage->loginName;
+        builder->displayName = sourceMessage->displayName;
+        builder->userID = sourceMessage->userID;
+        builder->usernameColor = sourceMessage->usernameColor;
+        builder->twitchBadges = sourceMessage->twitchBadges;
+        builder->twitchBadgeInfos = sourceMessage->twitchBadgeInfos;
+        builder->externalBadges = sourceMessage->externalBadges;
+        for (const auto &element : sourceMessage->elements)
+        {
+            const auto flags = element->getFlags();
+            if (flags.has(MessageElementFlag::Badges))
+            {
+                builder->elements.emplace_back(element->clone());
+            }
+            else if (flags.has(MessageElementFlag::Username))
+            {
+                builder->elements.emplace_back(element->clone());
+                copiedUsername = true;
+            }
+            else if (flags.has(MessageElementFlag::Text) ||
+                     flags.has(MessageElementFlag::Emote) ||
+                     flags.has(MessageElementFlag::EmojiAll) ||
+                     flags.has(MessageElementFlag::Mention))
+            {
+                builder->elements.emplace_back(element->clone());
+                copiedContent = true;
+            }
+        }
+    }
+
+    if (!copiedUsername)
+    {
+        const auto userName = pin.sender.displayName.isEmpty()
+                                  ? pin.sender.login
+                                  : pin.sender.displayName;
+        const auto cachedMetadata =
+            loadPinnedMessageBadgeMetadata(channel, pin.messageID);
+        auto color = cachedMetadata && cachedMetadata->usernameColor.isValid()
+                         ? cachedMetadata->usernameColor
+                         : channel.getUserColor(pin.sender.login);
+        if (cachedMetadata)
+        {
+            builder->twitchBadges = cachedMetadata->twitchBadges;
+            builder->twitchBadgeInfos = cachedMetadata->twitchBadgeInfos;
+            appendBadges(&builder, cachedMetadata->twitchBadges,
+                         cachedMetadata->twitchBadgeInfos, &channel);
+        }
+        if (const auto *userData = getApp()->getUserData();
+            userData != nullptr && !pin.sender.id.isEmpty())
+        {
+            if (const auto user = userData->getUser(pin.sender.id);
+                user && user->color)
+            {
+                color = *user->color;
+            }
+        }
+        if (!color.isValid() && getSettings()->colorizeNicknames &&
+            !pin.sender.id.isEmpty())
+        {
+            color = getRandomColor(pin.sender.id);
+        }
+
+        builder.appendChatterinoBadges(pin.sender.id);
+        builder.appendFfzBadges(&channel, pin.sender.id);
+        builder.appendBttvBadges(pin.sender.id);
+        builder.appendSeventvBadges(pin.sender.id);
+
+        builder->loginName = pin.sender.login;
+        builder->displayName = userName;
+        builder->usernameColor = color;
+        builder
+            .emplace<TextElement>(userName + ':', MessageElementFlag::Username,
+                                  color.isValid()
+                                      ? MessageColor::username(color)
+                                      : MessageColor::Text,
+                                  FontStyle::ChatMediumBold)
+            ->setLink({Link::UserInfo, pin.sender.login});
+    }
+
+    TextState state{
+        .twitchChannel = &channel,
+    };
+    if (!copiedContent)
+    {
+        std::vector<TwitchSpecialOccurrence> twitchSpecials;
+        qsizetype searchStart = 0;
+        for (const auto &fragment : pin.fragments)
+        {
+            if (fragment.emoteID.isEmpty() || fragment.text.isEmpty())
+            {
+                continue;
+            }
+
+            const auto start =
+                pin.messageText.indexOf(fragment.text, searchStart);
+            if (start < 0)
+            {
+                continue;
+            }
+
+            const auto name = EmoteName{fragment.text};
+            const auto emote =
+                getApp()->getEmotes()->getTwitchEmotes()->getOrCreateEmote(
+                    EmoteId{fragment.emoteID}, name);
+            twitchSpecials.emplace_back(TwitchSpecialOccurrence{
+                .start = static_cast<int>(start),
+                .length = static_cast<int>(fragment.text.size()),
+                .data = TwitchEmoteOccurrence{.ptr = emote, .name = name},
+            });
+            searchStart = start + fragment.text.size();
+        }
+
+        builder.addWords(pin.messageText, twitchSpecials, state);
+    }
+    builder->id = pin.messageID;
+    builder->messageText = pin.messageText;
+    builder->searchText = pin.messageText;
     return builder.release();
 }
 

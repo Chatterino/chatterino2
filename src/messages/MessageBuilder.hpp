@@ -49,13 +49,20 @@ namespace linkparser {
 struct Parsed;
 }  // namespace linkparser
 
-struct SystemMessageTag {};
-struct TimeoutMessageTag {};
-struct LiveUpdatesUpdateEmoteMessageTag {};
-struct LiveUpdatesRemoveEmoteMessageTag {};
-struct LiveUpdatesAddEmoteMessageTag {};
-struct LiveUpdatesUpdateEmoteSetMessageTag {};
-struct ImageUploaderResultTag {};
+struct SystemMessageTag {
+};
+struct TimeoutMessageTag {
+};
+struct LiveUpdatesUpdateEmoteMessageTag {
+};
+struct LiveUpdatesRemoveEmoteMessageTag {
+};
+struct LiveUpdatesAddEmoteMessageTag {
+};
+struct LiveUpdatesUpdateEmoteSetMessageTag {
+};
+struct ImageUploaderResultTag {
+};
 
 // NOLINTBEGIN(readability-identifier-naming)
 const SystemMessageTag systemMessage{};
@@ -245,6 +252,8 @@ public:
 
     static MessagePtrMut makeCurrentPinnedMessage(
         const TwitchChannel &channel, const HelixPinnedChatMessage &pin);
+    static MessagePtrMut makePinnedMessageBody(
+        TwitchChannel &channel, const HelixPinnedChatMessage &pin);
 
 private:
     struct TextState {

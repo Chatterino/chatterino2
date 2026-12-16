@@ -653,6 +653,8 @@ public:
     BoolSetting loadTwitchMessageHistoryOnConnect = {
         "/misc/twitch/loadMessageHistoryOnConnect", true};
     QStringSetting messageHistoryUrl = {"/misc/twitch/messageHistoryUrl", ""};
+    QStringSetting legacyPinnedMessageBadgeCache = {
+        "/misc/twitch/pinnedMessageBadgeCache", ""};
     IntSetting twitchMessageHistoryLimit = {
         "/misc/twitch/messageHistoryLimit",
         800,
