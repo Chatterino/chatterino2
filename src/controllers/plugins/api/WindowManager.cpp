@@ -38,14 +38,14 @@ sol::table qPointerWrapped(const auto &items, sol::this_state state)
     return tbl;
 }
 
-/// Wraps a `std::weak_ptr<SplitContainer::Node>` and adds convenience functions
+/// Wraps a `std::weak_ptr<SplitContainerNode>` and adds convenience functions
 /// and an `operator==`.
 ///
 /// In Lua, all nodes have this type instead of a raw `weak_ptr`. In Chatterino,
 /// nodes are `std::shared_ptr`s and often nodes are passed around as raw
 /// pointers.
 struct SplitContainerNodeWrap {
-    SplitContainerNodeWrap(std::weak_ptr<SplitContainer::Node> ptr)
+    SplitContainerNodeWrap(std::weak_ptr<SplitContainerNode> ptr)
         : ptr(std::move(ptr))
     {
     }
@@ -68,7 +68,7 @@ struct SplitContainerNodeWrap {
         return !this->ptr.expired();
     }
 
-    std::shared_ptr<SplitContainer::Node> strong() const
+    std::shared_ptr<SplitContainerNode> strong() const
     {
         auto locked = this->ptr.lock();
         if (locked)
@@ -84,7 +84,7 @@ struct SplitContainerNodeWrap {
     }
 
     static std::optional<SplitContainerNodeWrap> fromPtr(
-        SplitContainer::Node *ptr)
+        SplitContainerNode *ptr)
     {
         if (ptr)
         {
@@ -94,7 +94,7 @@ struct SplitContainerNodeWrap {
     }
 
 private:
-    std::weak_ptr<SplitContainer::Node> ptr;
+    std::weak_ptr<SplitContainerNode> ptr;
 };
 
 }  // namespace

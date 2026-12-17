@@ -8,9 +8,10 @@
 
 namespace chatterino {
 
-struct SplitContainer::Node final : public std::enable_shared_from_this<Node> {
-    Node();
-    Node(Split *_split, Node *_parent);
+struct SplitContainerNode final
+    : public std::enable_shared_from_this<SplitContainerNode> {
+    SplitContainerNode();
+    SplitContainerNode(Split *_split, SplitContainerNode *_parent);
 
     /**
      * @exposeenum c2.SplitContainerNodeType
@@ -24,25 +25,25 @@ struct SplitContainer::Node final : public std::enable_shared_from_this<Node> {
 
     Type getType() const;
     Split *getSplit() const;
-    Node *getParent() const;
+    SplitContainerNode *getParent() const;
     qreal getHorizontalFlex() const;
     qreal getVerticalFlex() const;
-    const std::vector<std::shared_ptr<Node>> &getChildren();
+    const std::vector<std::shared_ptr<SplitContainerNode>> &getChildren();
 
 private:
-    bool isOrContainsNode(Node *_node);
-    Node *findNodeContainingSplit(Split *_split);
+    bool isOrContainsNode(SplitContainerNode *_node);
+    SplitContainerNode *findNodeContainingSplit(Split *_split);
     void insertSplitRelative(Split *_split, SplitDirection _direction);
     void nestSplitIntoCollection(Split *_split, SplitDirection _direction);
     void insertNextToThis(Split *_split, SplitDirection _direction);
     void setSplit(Split *_split);
-    Position releaseSplit();
+    SplitContainer::Position releaseSplit();
     qreal getFlex(bool isVertical);
     qreal getSize(bool isVertical);
     qreal getChildrensTotalFlex(bool isVertical);
     void layout(bool addSpacing, float _scale,
-                std::vector<DropRect> &dropRects_,
-                std::vector<ResizeRect> &resizeRects);
+                std::vector<SplitContainer::DropRect> &dropRects_,
+                std::vector<SplitContainer::ResizeRect> &resizeRects);
 
     // Clamps the flex values ensuring they're never below 0
     void clamp();
@@ -51,12 +52,12 @@ private:
 
     Type type_;
     Split *split_;
-    Node *preferedFocusTarget_{};
-    Node *parent_;
+    SplitContainerNode *preferedFocusTarget_{};
+    SplitContainerNode *parent_;
     QRectF geometry_;
     qreal flexH_ = 1;
     qreal flexV_ = 1;
-    std::vector<std::shared_ptr<Node>> children_;
+    std::vector<std::shared_ptr<SplitContainerNode>> children_;
 
     friend class SplitContainer;
 };

@@ -28,6 +28,8 @@ class Split;
 class NotebookTab;
 class Notebook;
 
+struct SplitContainerNode;
+
 //
 // Note: This class is a spaghetti container. There is a lot of spaghetti code
 // inside but it doesn't expose any of it publicly.
@@ -37,9 +39,10 @@ class SplitContainer final : public BaseWidget
 {
     Q_OBJECT
 
-public:
-    struct Node;
+private:
+    using Node = SplitContainerNode;
 
+public:
     struct Position final {
     private:
         Position() = default;
@@ -52,8 +55,8 @@ public:
         Node *relativeNode_{nullptr};
         SplitDirection direction_{SplitDirection::Right};
 
-        friend struct Node;
         friend class SplitContainer;
+        friend struct SplitContainerNode;
     };
 
 private:
@@ -227,6 +230,8 @@ private:
 
     // Specifies whether the user is currently dragging something over this container
     bool isDragging_ = false;
+
+    friend struct SplitContainerNode;
 };
 
 }  // namespace chatterino
