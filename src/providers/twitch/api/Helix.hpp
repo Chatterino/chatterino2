@@ -10,6 +10,7 @@
 #include "providers/twitch/api/HelixEnums.hpp"
 #include "providers/twitch/eventsub/SubscriptionRequest.hpp"
 #include "providers/twitch/TwitchEmotes.hpp"
+#include "providers/twitch/TwitchMessageFragment.hpp"
 #include "util/Helpers.hpp"
 #include "util/QStringHash.hpp"
 
@@ -765,17 +766,12 @@ struct HelixCreateEventSubSubscriptionResponse {
         QDebug &dbg, const HelixCreateEventSubSubscriptionResponse &data);
 };
 
-struct HelixPinnedChatMessageFragment {
-    QString text;
-    QString emoteID;
-};
-
 struct HelixPinnedChatMessage {
     HelixMinimalUser sender;
     HelixMinimalUser pinnedBy;
     QString messageID;
     QString messageText;
-    std::vector<HelixPinnedChatMessageFragment> fragments;
+    std::vector<TwitchMessageFragment> fragments;
     QDateTime startsAt;
     std::optional<QDateTime> endsAt;
 

@@ -6,31 +6,17 @@
 
 #include "Application.hpp"
 #include "controllers/accounts/AccountController.hpp"
-#include "controllers/emotes/EmoteController.hpp"
-#include "messages/layouts/MessageLayout.hpp"
-#include "messages/layouts/MessageLayoutContext.hpp"
 #include "messages/Message.hpp"
 #include "messages/MessageBuilder.hpp"
-#include "messages/Selection.hpp"
-#include "providers/colors/ColorProvider.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
-#include "singletons/helper/GifTimer.hpp"
 #include "singletons/Settings.hpp"
-#include "singletons/Theme.hpp"
 #include "util/FormatTime.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
+#include "widgets/helper/MessageView.hpp"
 
-#include <pajlada/signals/scoped-connection.hpp>
-#include <QApplication>
-#include <QClipboard>
-#include <QKeyEvent>
-#include <QKeySequence>
 #include <QMenu>
-#include <QMouseEvent>
-#include <QPainter>
-#include <QResizeEvent>
 #include <QScrollArea>
 #include <QShowEvent>
 #include <QTimer>
@@ -47,226 +33,19 @@ namespace chatterino {
 namespace {
 
 const MessageElementFlags PINNED_MESSAGE_FLAGS{
-    MessageElementFlag::Username, MessageElementFlag::Text,
-    MessageElementFlag::EmojiAll, MessageElementFlag::Emote,
-    MessageElementFlag::Badges,
+    MessageElementFlag::Username,   MessageElementFlag::Text,
+    MessageElementFlag::EmojiAll,   MessageElementFlag::Emote,
+    MessageElementFlag::Badges,     MessageElementFlag::TwitchGif,
+    MessageElementFlag::BitsStatic, MessageElementFlag::BitsAmount,
 };
 
 }  // namespace
-
-class PinnedMessageBody final : public BaseWidget
-{
-public:
-    explicit PinnedMessageBody(QWidget *parent)
-        : BaseWidget(parent)
-    {
-        this->setFocusPolicy(Qt::StrongFocus);
-        this->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        this->messageColors_.applyTheme(getTheme(), false, 255);
-    }
-
-    void setMessage(const MessagePtr &message)
-    {
-        this->gifTimerConnection_ = pajlada::Signals::ScopedConnection{};
-        this->gifTimerConnected_ = false;
-        this->messageLayout_ =
-            message ? std::make_unique<MessageLayout>(message) : nullptr;
-        this->selection_ = {};
-        this->layoutMessage(this->width());
-    }
-
-    void setWidth(int width)
-    {
-        if (this->width() != width)
-        {
-            this->resize(width, this->height());
-        }
-        else
-        {
-            this->layoutMessage(width);
-        }
-    }
-
-    QSize sizeHint() const override
-    {
-        return {this->width(),
-                this->messageLayout_ ? this->messageLayout_->getHeight() : 1};
-    }
-
-protected:
-    void paintEvent(QPaintEvent * /*event*/) override
-    {
-        if (!this->messageLayout_)
-        {
-            return;
-        }
-
-        QPainter painter(this);
-        auto context = MessagePaintContext{
-            .painter = painter,
-            .selection = this->selection_,
-            .colorProvider = ColorProvider::instance(),
-            .messageColors = this->messageColors_,
-            .preferences = this->messagePreferences_,
-            .canvasWidth = this->width(),
-            .isMentions = false,
-            .y = 0,
-            .messageIndex = 0,
-            .isLastReadMessage = false,
-        };
-        const auto result = this->messageLayout_->paint(context);
-        if (result.hasAnimatedElements && !this->gifTimerConnected_)
-        {
-            this->gifTimerConnection_ =
-                getApp()->getEmotes()->getGIFTimer()->signal.connect([this] {
-                    this->update();
-                });
-            this->gifTimerConnected_ = true;
-        }
-    }
-
-    void resizeEvent(QResizeEvent *event) override
-    {
-        BaseWidget::resizeEvent(event);
-        this->layoutMessage(event->size().width());
-    }
-
-    void keyPressEvent(QKeyEvent *event) override
-    {
-        if (event->matches(QKeySequence::Copy))
-        {
-            this->copySelection();
-            return;
-        }
-        if (event->matches(QKeySequence::SelectAll) && this->messageLayout_)
-        {
-            const auto end = this->messageLayout_->getLastCharacterIndex();
-            this->selection_ = {
-                SelectionItem{0, 0},
-                SelectionItem{0, end},
-            };
-            this->update();
-            return;
-        }
-        BaseWidget::keyPressEvent(event);
-    }
-
-    void mousePressEvent(QMouseEvent *event) override
-    {
-        if (event->button() == Qt::LeftButton && this->messageLayout_)
-        {
-            this->setFocus();
-            const auto index =
-                this->messageLayout_->getSelectionIndex(event->position());
-            this->selection_ = {
-                SelectionItem{0, index},
-                SelectionItem{0, index},
-            };
-            this->dragging_ = true;
-            this->update();
-            event->accept();
-            return;
-        }
-        BaseWidget::mousePressEvent(event);
-    }
-
-    void mouseMoveEvent(QMouseEvent *event) override
-    {
-        if (this->dragging_ && this->messageLayout_)
-        {
-            const auto index =
-                this->messageLayout_->getSelectionIndex(event->position());
-            this->selection_ = {
-                this->selection_.start,
-                SelectionItem{0, index},
-            };
-            this->update();
-            event->accept();
-            return;
-        }
-        BaseWidget::mouseMoveEvent(event);
-    }
-
-    void mouseReleaseEvent(QMouseEvent *event) override
-    {
-        if (event->button() == Qt::LeftButton)
-        {
-            this->dragging_ = false;
-        }
-        BaseWidget::mouseReleaseEvent(event);
-    }
-
-    void themeChangedEvent() override
-    {
-        this->messageColors_.applyTheme(getTheme(), false, 255);
-        if (this->messageLayout_)
-        {
-            this->messageLayout_->invalidateBuffer();
-        }
-        this->update();
-    }
-
-    void scaleChangedEvent(float newScale) override
-    {
-        BaseWidget::scaleChangedEvent(newScale);
-        this->layoutMessage(this->width());
-    }
-
-private:
-    void layoutMessage(int width)
-    {
-        if (!this->messageLayout_ || width <= 0)
-        {
-            return;
-        }
-
-        if (this->messageLayout_->layout(
-                {
-                    .messageColors = this->messageColors_,
-                    .flags = PINNED_MESSAGE_FLAGS,
-                    .width = width,
-                    .scale = this->scale(),
-                    .imageScale = this->scale() *
-                                  static_cast<float>(this->devicePixelRatio()),
-                },
-                false))
-        {
-            this->setFixedHeight(this->messageLayout_->getHeight());
-            this->updateGeometry();
-            this->update();
-        }
-    }
-
-    void copySelection()
-    {
-        if (!this->messageLayout_ || this->selection_.isEmpty())
-        {
-            return;
-        }
-
-        QString text;
-        const auto from =
-            static_cast<uint32_t>(this->selection_.selectionMin.charIndex);
-        const auto to =
-            static_cast<uint32_t>(this->selection_.selectionMax.charIndex);
-        this->messageLayout_->addSelectionText(text, from, to);
-        QApplication::clipboard()->setText(text);
-    }
-
-    std::unique_ptr<MessageLayout> messageLayout_;
-    MessageColors messageColors_;
-    MessagePreferences messagePreferences_;
-    Selection selection_;
-    pajlada::Signals::ScopedConnection gifTimerConnection_;
-    bool dragging_ = false;
-    bool gifTimerConnected_ = false;
-};
 
 PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     : SplitBanner(parent)
     , menuButton_(new DrawnButton(DrawnButton::Symbol::Kebab, {}, this))
     , messageScrollArea_(new QScrollArea(this))
-    , messageBody_(new PinnedMessageBody(this))
+    , messageBody_(new MessageView())
     , progressTimer_(new QTimer(this))
     , autoHideTimer_(new QTimer(this))
 {
@@ -291,6 +70,7 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
         this->settingsHolder_, false);
 
     // Message body
+    this->messageBody_->setSelectable(true);
     this->messageScrollArea_->setWidgetResizable(true);
     this->messageScrollArea_->setHorizontalScrollBarPolicy(
         Qt::ScrollBarAlwaysOff);
@@ -471,8 +251,13 @@ void PinnedMessageWidget::refresh()
 
     this->updateHeader();
 
-    this->messageBody_->setMessage(
-        MessageBuilder::makePinnedMessageBody(*this->channel_, *pin));
+    // Prefer the original message, it already has badges, color and emotes
+    auto message = this->channel_->findMessageByID(pin->messageID);
+    if (!message)
+    {
+        message = MessageBuilder::makePinnedMessageBody(*this->channel_, *pin);
+    }
+    this->messageBody_->setFullMessage(message, PINNED_MESSAGE_FLAGS);
     this->updateMessageHeight();
 
     this->progressTimer_->stop();
@@ -548,7 +333,7 @@ void PinnedMessageWidget::updateMessageHeight()
 
     this->lastViewportWidth_ = this->messageScrollArea_->viewport()->width();
     this->messageBody_->setWidth(this->lastViewportWidth_);
-    int contentH = this->messageBody_->sizeHint().height();
+    int contentH = this->messageBody_->height();
     if (contentH <= 0)
     {
         contentH = 1;

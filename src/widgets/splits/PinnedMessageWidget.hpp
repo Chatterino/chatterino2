@@ -19,7 +19,7 @@ namespace chatterino {
 
 class TwitchChannel;
 class DrawnButton;
-class PinnedMessageBody;
+class MessageView;
 
 /**
  * Banner shown between the split header and the chat view that
@@ -73,7 +73,7 @@ private:
 
     // Body
     QScrollArea *messageScrollArea_ = nullptr;
-    PinnedMessageBody *messageBody_ = nullptr;
+    MessageView *messageBody_ = nullptr;
 
     QTimer *progressTimer_ = nullptr;
     QTimer *autoHideTimer_ = nullptr;
