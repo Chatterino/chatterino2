@@ -18,6 +18,7 @@
 #    include "widgets/helper/ChannelView.hpp"
 #    include "widgets/Notebook.hpp"
 #    include "widgets/splits/Split.hpp"
+#    include "widgets/splits/SplitContainerNode.hpp"
 #    include "widgets/Window.hpp"
 
 namespace {

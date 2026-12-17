@@ -35,7 +35,7 @@
 #    include "singletons/Settings.hpp"
 #    include "singletons/WindowManager.hpp"
 #    include "util/Variant.hpp"
-#    include "widgets/splits/SplitContainer.hpp"
+#    include "widgets/splits/SplitContainerNode.hpp"
 #    include "widgets/Window.hpp"
 
 #    include <lauxlib.h>
