@@ -5,7 +5,7 @@
 #    include <sol/forward.hpp>
 
 /**
- * @includefile widgets/splits/SplitContainer.hpp
+ * @includefile widgets/splits/SplitContainerNode.hpp
  * @includefile widgets/Window.hpp
  */
 
