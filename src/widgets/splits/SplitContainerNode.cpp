@@ -8,6 +8,21 @@
 
 namespace chatterino {
 
+SplitContainerNode::SplitContainerNode()
+    : type_(SplitContainerNode::Type::EmptyRoot)
+    , split_(nullptr)
+    , parent_(nullptr)
+{
+}
+
+SplitContainerNode::SplitContainerNode(Split *_split,
+                                       SplitContainerNode *_parent)
+    : type_(Type::Split)
+    , split_(_split)
+    , parent_(_parent)
+{
+}
+
 SplitContainerNode::Type SplitContainerNode::getType() const
 {
     return this->type_;
@@ -37,21 +52,6 @@ const std::vector<std::shared_ptr<SplitContainerNode>> &
     SplitContainerNode::getChildren()
 {
     return this->children_;
-}
-
-SplitContainerNode::SplitContainerNode()
-    : type_(SplitContainerNode::Type::EmptyRoot)
-    , split_(nullptr)
-    , parent_(nullptr)
-{
-}
-
-SplitContainerNode::SplitContainerNode(Split *_split,
-                                       SplitContainerNode *_parent)
-    : type_(Type::Split)
-    , split_(_split)
-    , parent_(_parent)
-{
 }
 
 bool SplitContainerNode::isOrContainsNode(SplitContainerNode *_node)
