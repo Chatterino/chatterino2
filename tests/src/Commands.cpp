@@ -7,6 +7,7 @@
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/CommandController.hpp"
 #include "controllers/commands/common/ChannelAction.hpp"
+#include "messages/Message.hpp"
 #include "mocks/BaseApplication.hpp"
 #include "mocks/EmoteController.hpp"
 #include "mocks/Helix.hpp"
@@ -14,6 +15,7 @@
 #include "mocks/TwitchIrcServer.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Settings.hpp"
 #include "Test.hpp"
 
@@ -64,6 +66,24 @@ public:
     CommandController commands;
     mock::MockTwitchIrcServer twitch;
     mock::EmoteController emotes;
+};
+
+/// Uses the real TwitchIrcServer (without connecting it), so messages sent in
+/// its channels end up in Helix.
+class HelixChatApplication : public MockApplication
+{
+public:
+    HelixChatApplication()
+    {
+        this->settings.chatSendProtocol = QStringLiteral("helix");
+    }
+
+    ITwitchIrcServer *getTwitch() override
+    {
+        return &this->ircServer;
+    }
+
+    TwitchIrcServer ircServer;
 };
 
 }  // namespace
@@ -1210,6 +1230,53 @@ TEST(Commands, customCommands)
             c.words, c.command, false, channel, nullptr, c.context);
         ASSERT_EQ(got, c.expected) << "index=" << i;
     }
+}
+
+TEST(Commands, customCommandOnMessage)
+{
+    HelixChatApplication app;
+
+    StrictMock<mock::Helix> mockHelix;
+    initializeHelix(&mockHelix);
+    EXPECT_CALL(mockHelix, update).Times(1);
+    EXPECT_CALL(mockHelix, loadBlocks).Times(1);
+    EXPECT_CALL(mockHelix, validateToken).Times(1);
+
+    auto &twitch = app.getAccounts()->twitch;
+    twitch.accounts.append(std::make_shared<TwitchAccount>(
+        "testaccount_420", "token", "oauthclient", "117166826"));
+    twitch.currentUsername = "testaccount_420";
+    twitch.load();
+    ASSERT_TRUE(twitch.isLoggedIn());
+
+    auto channel = std::dynamic_pointer_cast<TwitchChannel>(
+        app.getTwitch()->getOrAddChannel("pajlada"));
+    ASSERT_NE(channel, nullptr);
+    channel->setRoomId("11148817");
+
+    auto *commands = app.getCommands();
+    commands->items.append(Command("/plain", "hi {user.name}"));
+    commands->items.append(Command("/byid", "/replyto {msg.id} hello"));
+
+    auto message = std::make_shared<Message>();
+    message->id = "message-id";
+    message->loginName = "forsen";
+
+    EXPECT_EQ(commands->execCommand("/plain", channel, false, message.get()),
+              "hi forsen");
+
+    EXPECT_CALL(mockHelix, sendChatMessage(_, _, _))
+        .WillOnce(
+            [](const HelixSendMessageArgs &args, const auto &, const auto &) {
+                EXPECT_EQ(args.broadcasterID, "11148817");
+                EXPECT_EQ(args.senderID, "117166826");
+                EXPECT_EQ(args.message, "hello");
+                EXPECT_EQ(args.replyParentMessageID, "message-id");
+            });
+    EXPECT_EQ(commands->execCommand("/byid", channel, false, message.get()),
+              "");
+
+    EXPECT_EQ(commands->execCommand("/plain", channel, false), "hi ");
 }
 
 }  // namespace chatterino
