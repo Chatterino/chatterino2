@@ -988,7 +988,7 @@ function c2.WebSocket:send_binary(data) end
 
 -- Begin src/controllers/plugins/api/WindowManager.hpp
 
--- Begin src/widgets/splits/SplitContainer.hpp
+-- Begin src/widgets/splits/SplitContainerNode.hpp
 
 ---@enum c2.SplitContainerNodeType
 c2.SplitContainerNodeType = {
@@ -998,7 +998,7 @@ c2.SplitContainerNodeType = {
     HorizontalContainer = {}, ---@type c2.SplitContainerNodeType.HorizontalContainer
 }
 
--- End src/widgets/splits/SplitContainer.hpp
+-- End src/widgets/splits/SplitContainerNode.hpp
 
 -- Begin src/widgets/Window.hpp
 
