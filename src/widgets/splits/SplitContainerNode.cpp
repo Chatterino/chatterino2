@@ -471,4 +471,4 @@ SplitContainerNode::Type SplitContainerNode::toContainerType(
                : Type::VerticalContainer;
 }
 
-} // namespace chatterino
+}  // namespace chatterino

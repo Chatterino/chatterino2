@@ -62,4 +62,4 @@ private:
     friend class SplitContainer;
 };
 
-} // namespace chatterino
+}  // namespace chatterino
