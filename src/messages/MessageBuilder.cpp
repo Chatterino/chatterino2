@@ -40,6 +40,7 @@
 #include "providers/twitch/TwitchChannel.hpp"
 #include "providers/twitch/TwitchIrc.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "providers/twitch/TwitchMessageFragment.hpp"
 #include "providers/twitch/TwitchUsers.hpp"
 #include "providers/twitch/UserColor.hpp"
 #include "singletons/Resources.hpp"
@@ -1802,6 +1803,83 @@ MessagePtrMut MessageBuilder::makeCurrentPinnedMessage(
     builder->messageText = pinMessageText;
     builder->searchText = pinMessageText;
     return builder.release();
+}
+
+MessagePtrMut MessageBuilder::makePinnedMessageBody(
+    TwitchChannel &channel, const HelixPinnedChatMessage &pin)
+{
+    MessageBuilder builder;
+    const auto userName = pin.sender.displayName.isEmpty()
+                              ? pin.sender.login
+                              : pin.sender.displayName;
+    auto color = channel.getUserColor(pin.sender.login);
+    if (const auto *userData = getApp()->getUserData();
+        userData != nullptr && !pin.sender.id.isEmpty())
+    {
+        if (const auto user = userData->getUser(pin.sender.id);
+            user && user->color)
+        {
+            color = *user->color;
+        }
+    }
+    if (!color.isValid() && getSettings()->colorizeNicknames &&
+        !pin.sender.id.isEmpty())
+    {
+        color = getRandomColor(pin.sender.id);
+    }
+
+    builder.appendChatterinoBadges(pin.sender.id);
+    builder.appendFfzBadges(&channel, pin.sender.id);
+    builder.appendBttvBadges(pin.sender.id);
+    builder.appendSeventvBadges(pin.sender.id);
+
+    builder->loginName = pin.sender.login;
+    builder->displayName = userName;
+    builder->usernameColor = color;
+    builder
+        .emplace<TextElement>(userName + ':', MessageElementFlag::Username,
+                              color.isValid() ? MessageColor::username(color)
+                                              : MessageColor::Text,
+                              FontStyle::ChatMediumBold)
+        ->setLink({Link::UserInfo, pin.sender.login});
+
+    builder.appendFragments(pin.messageText, pin.fragments, &channel);
+
+    builder->id = pin.messageID;
+    builder->messageText = pin.messageText;
+    builder->searchText = pin.messageText;
+    return builder.release();
+}
+
+void MessageBuilder::appendFragments(
+    const QString &text, const std::vector<TwitchMessageFragment> &fragments,
+    TwitchChannel *channel)
+{
+    std::vector<TwitchSpecialOccurrence> twitchSpecials;
+    qsizetype start = 0;
+    for (const auto &fragment : fragments)
+    {
+        const auto length = fragment.text.size();
+        if (!fragment.emoteID.isEmpty() && length > 0 &&
+            QStringView(text).mid(start, length) == fragment.text)
+        {
+            const auto name = EmoteName{fragment.text};
+            const auto emote =
+                getApp()->getEmotes()->getTwitchEmotes()->getOrCreateEmote(
+                    EmoteId{fragment.emoteID}, name);
+            twitchSpecials.emplace_back(TwitchSpecialOccurrence{
+                .start = static_cast<int>(start),
+                .length = static_cast<int>(length),
+                .data = TwitchEmoteOccurrence{.ptr = emote, .name = name},
+            });
+        }
+        start += length;
+    }
+
+    TextState state{
+        .twitchChannel = channel,
+    };
+    this->addWords(text, twitchSpecials, state);
 }
 
 std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(

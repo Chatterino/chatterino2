@@ -10,6 +10,7 @@
 #include "providers/twitch/api/HelixEnums.hpp"
 #include "providers/twitch/eventsub/SubscriptionRequest.hpp"
 #include "providers/twitch/TwitchEmotes.hpp"
+#include "providers/twitch/TwitchMessageFragment.hpp"
 #include "util/Helpers.hpp"
 #include "util/QStringHash.hpp"
 
@@ -770,6 +771,7 @@ struct HelixPinnedChatMessage {
     HelixMinimalUser pinnedBy;
     QString messageID;
     QString messageText;
+    std::vector<TwitchMessageFragment> fragments;
     QDateTime startsAt;
     std::optional<QDateTime> endsAt;
 
@@ -789,6 +791,21 @@ struct HelixPinnedChatMessage {
         , startsAt(
               QDateTime::fromString(data["starts_at"].toString(), Qt::ISODate))
     {
+        const auto fragmentArray =
+            data["message"].toObject().value("fragments").toArray();
+        this->fragments.reserve(fragmentArray.size());
+        for (const auto &fragmentValue : fragmentArray)
+        {
+            const auto fragment = fragmentValue.toObject();
+            const auto emote = fragment.value("emote").toObject();
+            this->fragments.push_back({
+                .text = fragment.value("text").toString(),
+                .emoteID = fragment.value("type").toString() == "emote"
+                               ? emote.value("id").toString()
+                               : QString{},
+            });
+        }
+
         auto endsAt = data["ends_at"].toString();
         if (!endsAt.isEmpty())
         {

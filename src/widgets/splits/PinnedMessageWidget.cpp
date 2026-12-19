@@ -6,20 +6,20 @@
 
 #include "Application.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "messages/Message.hpp"
+#include "messages/MessageBuilder.hpp"
 #include "providers/twitch/api/Helix.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
 #include "singletons/Settings.hpp"
 #include "util/FormatTime.hpp"
 #include "widgets/buttons/DrawnButton.hpp"
+#include "widgets/helper/MessageView.hpp"
 
-#include <QHBoxLayout>
-#include <QLabel>
 #include <QMenu>
 #include <QScrollArea>
 #include <QShowEvent>
 #include <QTimer>
-#include <QVBoxLayout>
 
 using namespace std::chrono_literals;
 using namespace Qt::Literals;
@@ -30,12 +30,22 @@ using namespace Qt::Literals;
 
 namespace chatterino {
 
+namespace {
+
+const MessageElementFlags PINNED_MESSAGE_FLAGS{
+    MessageElementFlag::Username,   MessageElementFlag::Text,
+    MessageElementFlag::EmojiAll,   MessageElementFlag::Emote,
+    MessageElementFlag::Badges,     MessageElementFlag::TwitchGif,
+    MessageElementFlag::BitsStatic, MessageElementFlag::BitsAmount,
+};
+
+}  // namespace
+
 PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     : SplitBanner(parent)
     , menuButton_(new DrawnButton(DrawnButton::Symbol::Kebab, {}, this))
     , messageScrollArea_(new QScrollArea(this))
-    , messageLabel_(new QLabel(this))
-    , footerLabel_(new QLabel(this))
+    , messageBody_(new MessageView())
     , progressTimer_(new QTimer(this))
     , autoHideTimer_(new QTimer(this))
 {
@@ -44,17 +54,23 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     this->menuButton_->setToolTip(u"Mod options"_s);
     this->menuButton_->setMenu(this->buildModMenu());
     this->menuButton_->hide();
+    this->headerLabel_->setStyleSheet(MUTED_STYLE);
+    this->headerRow_->addWidget(this->countdownLabel_);
     this->headerRow_->addWidget(this->menuButton_);
 
-    // Message body
-    this->messageLabel_->setWordWrap(true);
-    this->messageLabel_->setTextFormat(Qt::PlainText);
-    this->messageLabel_->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    this->messageLabel_->setStyleSheet("background: transparent;");
-    this->messageLabel_->setSizePolicy(QSizePolicy::Expanding,
-                                       QSizePolicy::Preferred);
-    this->messageLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    getSettings()->showTimestamps.connect(
+        [this] {
+            this->updateHeader();
+        },
+        this->settingsHolder_, false);
+    getSettings()->timestampFormat.connect(
+        [this] {
+            this->updateHeader();
+        },
+        this->settingsHolder_, false);
 
+    // Message body
+    this->messageBody_->setSelectable(true);
     this->messageScrollArea_->setWidgetResizable(true);
     this->messageScrollArea_->setHorizontalScrollBarPolicy(
         Qt::ScrollBarAlwaysOff);
@@ -67,32 +83,8 @@ PinnedMessageWidget::PinnedMessageWidget(QWidget *parent)
     this->messageScrollArea_->viewport()->setAutoFillBackground(false);
     this->messageScrollArea_->setSizePolicy(QSizePolicy::Expanding,
                                             QSizePolicy::Fixed);
-    this->messageScrollArea_->setWidget(this->messageLabel_);
+    this->messageScrollArea_->setWidget(this->messageBody_);
     this->contentBox_->addWidget(this->messageScrollArea_);
-
-    // Footer: [sender · time] ... [countdown]
-    auto *footerRow = new QHBoxLayout();
-    footerRow->setContentsMargins(0, 2, 0, 0);
-    footerRow->setSpacing(4);
-
-    this->footerLabel_->setStyleSheet(MUTED_STYLE);
-    footerRow->addWidget(this->footerLabel_);
-    footerRow->addStretch(1);
-
-    footerRow->addWidget(this->countdownLabel_);
-    this->contentBox_->addLayout(footerRow);
-
-    getSettings()->showTimestamps.connect(
-        [this] {
-            this->updateFooter();
-        },
-        this->settingsHolder_, false);
-
-    getSettings()->timestampFormat.connect(
-        [this] {
-            this->updateFooter();
-        },
-        this->settingsHolder_, false);
 
     // Countdown timer (fires every second)
     this->progressTimer_->setInterval(1s);
@@ -152,6 +144,33 @@ void PinnedMessageWidget::setChannel(TwitchChannel *channel)
         this->signalHolder_.managedConnect(channel->userStateChanged, [this] {
             this->refresh();
         });
+        const auto refreshForPinnedMessage = [this](const MessagePtr &message) {
+            const auto *pin =
+                this->channel_ ? this->channel_->getPinnedMessage() : nullptr;
+            if (pin && message && message->id == pin->messageID)
+            {
+                this->refresh();
+                return true;
+            }
+            return false;
+        };
+        this->signalHolder_.managedConnect(
+            channel->messageAppended,
+            [refreshForPinnedMessage](MessagePtr &message,
+                                      std::optional<MessageFlags>) {
+                refreshForPinnedMessage(message);
+            });
+        this->signalHolder_.managedConnect(
+            channel->messagesAddedAtStart,
+            [refreshForPinnedMessage](std::vector<MessagePtr> &messages) {
+                for (const auto &message : messages)
+                {
+                    if (refreshForPinnedMessage(message))
+                    {
+                        break;
+                    }
+                }
+            });
     }
 
     this->refresh();
@@ -230,15 +249,16 @@ void PinnedMessageWidget::refresh()
         return;
     }
 
-    const auto mode = static_cast<UsernameDisplayMode>(
-        getSettings()->usernameDisplayMode.getValue());
-    this->headerLabel_->setText(u"Pinned by <b>%1</b>"_s.arg(
-        pin->pinnedBy.formatted(mode).toHtmlEscaped()));
+    this->updateHeader();
 
-    this->messageLabel_->setText(pin->messageText);
+    // Prefer the original message, it already has badges, color and emotes
+    auto message = this->channel_->findMessageByID(pin->messageID);
+    if (!message)
+    {
+        message = MessageBuilder::makePinnedMessageBody(*this->channel_, *pin);
+    }
+    this->messageBody_->setFullMessage(message, PINNED_MESSAGE_FLAGS);
     this->updateMessageHeight();
-
-    this->updateFooter();
 
     this->progressTimer_->stop();
     this->countdownLabel_->hide();
@@ -262,12 +282,13 @@ void PinnedMessageWidget::refresh()
     }
 }
 
-void PinnedMessageWidget::updateFooter()
+void PinnedMessageWidget::updateHeader()
 {
     if (!this->channel_)
     {
         return;
     }
+
     const auto *pin = this->channel_->getPinnedMessage();
     if (!pin)
     {
@@ -276,15 +297,14 @@ void PinnedMessageWidget::updateFooter()
 
     const auto mode = static_cast<UsernameDisplayMode>(
         getSettings()->usernameDisplayMode.getValue());
-
-    QString text =
-        u"Sent by %1"_s.arg(pin->sender.formatted(mode).toHtmlEscaped());
-    if (getSettings()->showTimestamps)
+    auto text = u"\U0001F4CC Pinned by %1"_s.arg(
+        pin->pinnedBy.formatted(mode).toHtmlEscaped());
+    if (getSettings()->showTimestamps && pin->startsAt.isValid())
     {
         text += u" \u00B7 %1"_s.arg(pin->startsAt.toLocalTime().toString(
             getSettings()->timestampFormat));
     }
-    this->footerLabel_->setText(text);
+    this->headerLabel_->setText(text);
 }
 
 void PinnedMessageWidget::toggleUserPinned()
@@ -306,18 +326,17 @@ void PinnedMessageWidget::toggleUserPinned()
 
 void PinnedMessageWidget::updateMessageHeight()
 {
-    if (!this->messageLabel_ || !this->messageScrollArea_)
+    if (!this->messageBody_ || !this->messageScrollArea_)
     {
         return;
     }
 
-    // Wrapped height of the label at the current viewport width.
     this->lastViewportWidth_ = this->messageScrollArea_->viewport()->width();
-    int contentH =
-        this->messageLabel_->heightForWidth(this->lastViewportWidth_);
+    this->messageBody_->setWidth(this->lastViewportWidth_);
+    int contentH = this->messageBody_->height();
     if (contentH <= 0)
     {
-        contentH = this->messageLabel_->sizeHint().height();
+        contentH = 1;
     }
 
     // Size to content, but never taller than the cap.
@@ -356,15 +375,8 @@ void PinnedMessageWidget::scaleChangedEvent(float newScale)
 {
     SplitBanner::scaleChangedEvent(newScale);
 
-    QFont bodyFont = this->messageLabel_->font();
-    bodyFont.setPointSizeF(11.0F * newScale);
-    this->messageLabel_->setFont(bodyFont);
     this->messageMaxHeight_ = int(110 * newScale);
     this->updateMessageHeight();
-
-    QFont footerFont = this->footerLabel_->font();
-    footerFont.setPointSizeF(9.0F * newScale);
-    this->footerLabel_->setFont(footerFont);
 }
 
 }  // namespace chatterino

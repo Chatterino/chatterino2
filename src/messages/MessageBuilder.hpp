@@ -44,6 +44,7 @@ using HelixModerator = HelixVip;
 struct ChannelPointReward;
 struct TwitchSpecialOccurrence;
 struct HelixPinnedChatMessage;
+struct TwitchMessageFragment;
 
 namespace linkparser {
 struct Parsed;
@@ -245,6 +246,13 @@ public:
 
     static MessagePtrMut makeCurrentPinnedMessage(
         const TwitchChannel &channel, const HelixPinnedChatMessage &pin);
+    static MessagePtrMut makePinnedMessageBody(
+        TwitchChannel &channel, const HelixPinnedChatMessage &pin);
+
+    /// Appends `text`, rendering the Twitch emotes described by `fragments`
+    void appendFragments(const QString &text,
+                         const std::vector<TwitchMessageFragment> &fragments,
+                         TwitchChannel *channel);
 
 private:
     struct TextState {
