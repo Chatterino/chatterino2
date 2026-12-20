@@ -132,10 +132,7 @@ ModerationPage::ModerationPage()
         // Show how big (size-wise) the logs are
         auto onLogDirSizeLoaded =
             [logsPathSizeLabel](const QFuture<QString> &fSizeString) {
-                qCDebug(LOG) << "Loading log dir size";
-                auto sizeString = fSizeString.result();
-                qCDebug(LOG) << "Loaded log dir size";
-                logsPathSizeLabel->setText(sizeString);
+                logsPathSizeLabel->setText(fSizeString.result());
             };
 
         getSettings()->logPath.connect(
@@ -146,7 +143,9 @@ ModerationPage::ModerationPage()
                 logsPathSizeLabel->setText("Loading logging directory size...");
 
                 QtConcurrent::run([logDir] {
+                    qCDebug(LOG) << "Loading log dir size";
                     const auto logsSize = dirSize(logDir);
+                    qCDebug(LOG) << "Loaded log dir size";
 
                     return QString("Your logs currently take up %1 of space")
                         .arg(formatSize(logsSize));
