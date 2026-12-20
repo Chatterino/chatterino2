@@ -577,8 +577,11 @@ private:
     bool staff_ = false;
     UniqueAccess<QString> roomID_;
 
-    // --
+    /// Stores the last message sent in the channel by the current user.
+    ///
+    /// This is used to figure out if and when to add our magic message suffix on the next message sent.
     QString lastSentMessage_;
+
     QObject lifetimeGuard_;
     QTimer chattersListTimer_;
     QTimer threadClearTimer_;
