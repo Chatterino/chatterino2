@@ -98,7 +98,11 @@ constexpr QSize BASE_BADGE_SIZE(18, 18);
 TwitchChannel::TwitchChannel(const QString &name)
     : Channel(name, Channel::Type::Twitch)
     , ChannelChatters(*static_cast<Channel *>(this))
-    , nameOptions{name, name, name}
+    , nameOptions({
+          .displayName = name,
+          .localizedName = name,
+          .actualDisplayName = name,
+      })
     , localTwitchEmotes_(std::make_shared<EmoteMap>())
     , bttvEmotes_(std::make_shared<EmoteMap>())
     , ffzEmotes_(std::make_shared<EmoteMap>())
