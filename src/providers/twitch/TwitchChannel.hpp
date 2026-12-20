@@ -386,6 +386,11 @@ public:
     void updateDisplayName(const QString &displayName);
 
     /**
+     * Returns the localized name of the user
+     **/
+    const QString &getLocalizedName() const override;
+
+    /**
      * Sync the text of the send wait timer to the actual time remaining.
      */
     void syncSendWaitTimer();
@@ -490,11 +495,6 @@ private:
     void setLocalizedName(const QString &name);
 
     void onLiveStatusChanged(bool isLive, bool isInitialUpdate);
-
-    /**
-     * Returns the localized name of the user
-     **/
-    const QString &getLocalizedName() const override;
 
     QString prepareMessage(const QString &message) const;
 
