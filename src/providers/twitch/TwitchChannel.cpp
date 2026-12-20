@@ -498,9 +498,9 @@ void TwitchChannel::addQueuedRedemption(const QString &rewardId,
                                         Communi::IrcMessage *message)
 {
     this->waitingRedemptions_.push_back({
-        rewardId,
-        originalContent,
-        {message->clone(), {}},
+        .rewardID = rewardId,
+        .originalContent = originalContent,
+        .message = {message->clone(), {}},
     });
 }
 
