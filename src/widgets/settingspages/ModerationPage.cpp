@@ -66,18 +66,14 @@ QString formatSize(qint64 size)
     return QString("%0 %1").arg(outputSize, 0, 'f', 2).arg(units[i]);
 }
 
-QFuture<QString> fetchLogDirectorySize()
+/// Get the final log directory set by the setting, or, if it's unset, the default log directory
+QString getLogDir(const QString &setting)
 {
-    QString logsDirectoryPath = getSettings()->logPath.getValue().isEmpty()
-                                    ? getApp()->getPaths().messageLogDirectory
-                                    : getSettings()->logPath;
-
-    return QtConcurrent::run([logsDirectoryPath] {
-        const auto logsSize = dirSize(logsDirectoryPath);
-
-        return QString("Your logs currently take up %1 of space")
-            .arg(formatSize(logsSize));
-    });
+    if (setting.isEmpty())
+    {
+        return getApp()->getPaths().messageLogDirectory;
+    }
+    return setting;
 }
 
 }  // namespace
@@ -131,52 +127,60 @@ ModerationPage::ModerationPage()
         auto selectDir = buttons.emplace<QPushButton>("Select log directory ");
         auto resetDir = buttons.emplace<QPushButton>("Reset");
 
-        getSettings()->logPath.connect(
-            [element = resetDir.getElement()](const QString &path) {
-                element->setEnabled(!path.isEmpty());
-            });
-
-        buttons->addStretch();
+        auto *logsPathSizeLabel = logs.emplace<QLabel>().getElement();
 
         // Show how big (size-wise) the logs are
-        auto *logsPathSizeLabel =
-            logs.emplace<QLabel>("Loading...").getElement();
-        auto onDirSizeLoadingDone =
+        auto onLogDirSizeLoaded =
             [logsPathSizeLabel](const QFuture<QString> &fSizeString) {
                 qCDebug(LOG) << "Loading log dir size";
                 auto sizeString = fSizeString.result();
                 qCDebug(LOG) << "Loaded log dir size";
                 logsPathSizeLabel->setText(sizeString);
             };
-        fetchLogDirectorySize().then(logsPathSizeLabel, onDirSizeLoadingDone);
+
+        getSettings()->logPath.connect(
+            [element = resetDir.getElement(), logsPathSizeLabel,
+             onLogDirSizeLoaded](const QString &path) {
+                element->setEnabled(!path.isEmpty());
+                auto logDir = getLogDir(path);
+                logsPathSizeLabel->setText("Loading logging directory size...");
+
+                QtConcurrent::run([logDir] {
+                    const auto logsSize = dirSize(logDir);
+
+                    return QString("Your logs currently take up %1 of space")
+                        .arg(formatSize(logsSize));
+                }).then(logsPathSizeLabel, onLogDirSizeLoaded);
+            });
+
+        buttons->addStretch();
 
         // Select event
-        QObject::connect(selectDir.getElement(), &QPushButton::clicked, this,
-                         [this, logsPathSizeLabel, onDirSizeLoadingDone]() {
-                             auto dirName =
-                                 QFileDialog::getExistingDirectory(this);
+        QObject::connect(
+            selectDir.getElement(), &QPushButton::clicked, this, [this]() {
+                QString oldLogPath = getLogDir(getSettings()->logPath);
 
-                             getSettings()->logPath = dirName;
+                auto dirName = QFileDialog::getExistingDirectory(
+                    this, "Select the log path", oldLogPath);
 
-                             logsPathSizeLabel->setText("Loading...");
-
-                             // Refresh: Show how big (size-wise) the logs are
-                             fetchLogDirectorySize().then(logsPathSizeLabel,
-                                                          onDirSizeLoadingDone);
-                         });
+                if (dirName.isEmpty())
+                {
+                    qCDebug(LOG) << "USER CLICKED CANCEL";
+                    // User clicked cancel
+                }
+                else
+                {
+                    qCDebug(LOG) << "USER SELECTED A DIR";
+                    getSettings()->logPath = dirName;
+                }
+            });
 
         buttons->addSpacing(16);
 
         // Reset custom logpath
         QObject::connect(resetDir.getElement(), &QPushButton::clicked, this,
-                         [logsPathSizeLabel, onDirSizeLoadingDone]() mutable {
-                             getSettings()->logPath = "";
-
-                             logsPathSizeLabel->setText("Loading...");
-
-                             // Refresh: Show how big (size-wise) the logs are
-                             fetchLogDirectorySize().then(logsPathSizeLabel,
-                                                          onDirSizeLoadingDone);
+                         []() mutable {
+                             getSettings()->logPath.resetToDefaultValue();
                          });
 
         auto logsTimestampFormatLayout =
