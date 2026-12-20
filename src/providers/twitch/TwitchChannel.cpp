@@ -114,7 +114,6 @@ TwitchChannel::TwitchChannel(const QString &name)
     : Channel(name, Channel::Type::Twitch)
     , ChannelChatters(*static_cast<Channel *>(this))
     , nameOptions{name, name, name}
-    , subscriptionUrl_("https://www.twitch.tv/subs/" + name)
     , channelUrl_("https://www.twitch.tv/" + name)
     , localTwitchEmotes_(std::make_shared<EmoteMap>())
     , bttvEmotes_(std::make_shared<EmoteMap>())
@@ -1408,11 +1407,6 @@ void TwitchChannel::messageRemovedFromStart(const MessagePtr &msg)
             this->threads_.erase(msg->replyThread->rootId());
         }
     }
-}
-
-const QString &TwitchChannel::subscriptionUrl()
-{
-    return this->subscriptionUrl_;
 }
 
 const QString &TwitchChannel::channelUrl()

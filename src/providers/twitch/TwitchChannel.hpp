@@ -212,7 +212,6 @@ public:
                         const TwitchAccount &moderator);
 
     // Data
-    const QString &subscriptionUrl();
     const QString &channelUrl();
     bool isLive() const override;
     bool isRerun() const override;
@@ -544,7 +543,6 @@ private:
                             const TwitchAccount &moderator, QString textHint);
 
     // Data
-    const QString subscriptionUrl_;
     const QString channelUrl_;
     UniqueAccess<StreamStatus> streamStatus_;
     UniqueAccess<RoomModes> roomModes;
