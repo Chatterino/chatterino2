@@ -214,7 +214,6 @@ public:
     // Data
     const QString &subscriptionUrl();
     const QString &channelUrl();
-    const QString &popoutPlayerUrl();
     int chatterCount() const;
     bool isLive() const override;
     bool isRerun() const override;
@@ -548,7 +547,6 @@ private:
     // Data
     const QString subscriptionUrl_;
     const QString channelUrl_;
-    const QString popoutPlayerUrl_;
     int chatterCount_{};
     UniqueAccess<StreamStatus> streamStatus_;
     UniqueAccess<RoomModes> roomModes;

@@ -116,7 +116,6 @@ TwitchChannel::TwitchChannel(const QString &name)
     , nameOptions{name, name, name}
     , subscriptionUrl_("https://www.twitch.tv/subs/" + name)
     , channelUrl_("https://www.twitch.tv/" + name)
-    , popoutPlayerUrl_(TWITCH_PLAYER_URL.arg(name))
     , localTwitchEmotes_(std::make_shared<EmoteMap>())
     , bttvEmotes_(std::make_shared<EmoteMap>())
     , ffzEmotes_(std::make_shared<EmoteMap>())
@@ -1419,11 +1418,6 @@ const QString &TwitchChannel::subscriptionUrl()
 const QString &TwitchChannel::channelUrl()
 {
     return this->channelUrl_;
-}
-
-const QString &TwitchChannel::popoutPlayerUrl()
-{
-    return this->popoutPlayerUrl_;
 }
 
 int TwitchChannel::chatterCount() const
