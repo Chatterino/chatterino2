@@ -1420,11 +1420,6 @@ const QString &TwitchChannel::channelUrl()
     return this->channelUrl_;
 }
 
-int TwitchChannel::chatterCount() const
-{
-    return this->chatterCount_;
-}
-
 bool TwitchChannel::setLive(bool newLiveStatus)
 {
     auto guard = this->streamStatus_.access();
@@ -1777,7 +1772,6 @@ void TwitchChannel::refreshChatters()
             if (auto shared = weak.lock())
             {
                 shared->updateOnlineChatters(result.chatters);
-                shared->chatterCount_ = result.total;
             }
         },
         // Refresh chatters should only be used when failing silently is an option
