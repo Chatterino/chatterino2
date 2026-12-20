@@ -212,7 +212,6 @@ public:
                         const TwitchAccount &moderator);
 
     // Data
-    const QString &channelUrl();
     bool isLive() const override;
     bool isRerun() const override;
     QString roomId() const;
@@ -543,7 +542,6 @@ private:
                             const TwitchAccount &moderator, QString textHint);
 
     // Data
-    const QString channelUrl_;
     UniqueAccess<StreamStatus> streamStatus_;
     UniqueAccess<RoomModes> roomModes;
     bool disconnected_{};

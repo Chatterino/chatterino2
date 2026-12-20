@@ -114,7 +114,6 @@ TwitchChannel::TwitchChannel(const QString &name)
     : Channel(name, Channel::Type::Twitch)
     , ChannelChatters(*static_cast<Channel *>(this))
     , nameOptions{name, name, name}
-    , channelUrl_("https://www.twitch.tv/" + name)
     , localTwitchEmotes_(std::make_shared<EmoteMap>())
     , bttvEmotes_(std::make_shared<EmoteMap>())
     , ffzEmotes_(std::make_shared<EmoteMap>())
@@ -1407,11 +1406,6 @@ void TwitchChannel::messageRemovedFromStart(const MessagePtr &msg)
             this->threads_.erase(msg->replyThread->rootId());
         }
     }
-}
-
-const QString &TwitchChannel::channelUrl()
-{
-    return this->channelUrl_;
 }
 
 bool TwitchChannel::setLive(bool newLiveStatus)
