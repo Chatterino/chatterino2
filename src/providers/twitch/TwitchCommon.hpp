@@ -6,6 +6,7 @@
 
 #include <QColor>
 #include <QString>
+#include <QStringView>
 
 #include <vector>
 
@@ -25,5 +26,10 @@ extern const std::vector<QColor> TWITCH_USERNAME_COLORS;
 extern const QStringList TWITCH_DEFAULT_COMMANDS;
 
 extern const QStringList TWITCH_WHISPER_COMMANDS;
+
+/// Returns the Twitch Subscription URL for the given channel
+///
+/// e.g. "https://www.twitch.tv/subs/forsen"
+QString twitchChannelSubscriptionURL(QStringView channelName);
 
 }  // namespace chatterino
