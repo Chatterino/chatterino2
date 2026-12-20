@@ -83,24 +83,9 @@ using detail::isUnknownCommand;
 
 namespace {
 const QString MAGIC_MESSAGE_SUFFIX = u" \u034f"_s;
+
+/// milliseconds required to wait before you can create another clip
 constexpr int CLIP_CREATION_COOLDOWN = 5000;
-const QString CLIPS_LINK("https://clips.twitch.tv/%1");
-const QString CLIPS_FAILURE_CLIPS_UNAVAILABLE_TEXT(
-    "Failed to create a clip - clips are temporarily unavailable: %1");
-const QString CLIPS_FAILURE_CLIPS_DISABLED_TEXT(
-    "Failed to create a clip - the streamer has clips disabled in their "
-    "channel.");
-const QString CLIPS_FAILURE_CLIPS_RESTRICTED_TEXT(
-    "Failed to create a clip - the streamer has restricted clip creation "
-    "to subscribers, or followers of an unknown duration.");
-const QString CLIPS_FAILURE_CLIPS_RESTRICTED_CATEGORY_TEXT(
-    "Failed to create a clip - the streamer has disabled clips while in "
-    "this category.");
-const QString CLIPS_FAILURE_NOT_AUTHENTICATED_TEXT(
-    "Failed to create a clip - you need to re-authenticate.");
-const QString CLIPS_FAILURE_UNKNOWN_ERROR_TEXT("Failed to create a clip: %1");
-const QString LOGIN_PROMPT_TEXT("Click here to add your account again.");
-const Link ACCOUNTS_LINK(Link::OpenAccountsPage, QString());
 
 // Maximum number of chatters to fetch when refreshing chatters
 constexpr auto MAX_CHATTERS_TO_FETCH = 5000;
@@ -2020,7 +2005,8 @@ void TwitchChannel::createClip(const QString &title,
                 .emplace<TextElement>("Copy link to clipboard",
                                       MessageElementFlag::Text,
                                       MessageColor::Link)
-                ->setLink(Link(Link::CopyToClipboard, CLIPS_LINK.arg(clip.id)));
+                ->setLink(Link(Link::CopyToClipboard,
+                               u"https://clips.twitch.tv/" % clip.id));
             // separator text
             builder.emplace<TextElement>("or", MessageElementFlag::Text,
                                          MessageColor::System);
@@ -2044,60 +2030,61 @@ void TwitchChannel::createClip(const QString &title,
             switch (error)
             {
                 case HelixClipError::ClipsUnavailable: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_UNAVAILABLE_TEXT.arg(errorMessage),
-                        MessageElementFlag::Text, MessageColor::System);
-                    text =
-                        CLIPS_FAILURE_CLIPS_UNAVAILABLE_TEXT.arg(errorMessage);
+                    text = u"Failed to create a clip - clips are temporarily "
+                           u"unavailable: " %
+                           errorMessage;
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::ClipsDisabled: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_DISABLED_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_CLIPS_DISABLED_TEXT;
+                    text = "Failed to create a clip - the streamer has clips "
+                           "disabled in their channel.";
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::ClipsRestricted: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_RESTRICTED_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_CLIPS_RESTRICTED_TEXT;
+                    text = "Failed to create a clip - the streamer has "
+                           "restricted clip creation to subscribers, or "
+                           "followers of an unknown duration.";
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::ClipsRestrictedCategory: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_RESTRICTED_CATEGORY_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_CLIPS_RESTRICTED_CATEGORY_TEXT;
+                    text = "Failed to create a clip - the streamer has "
+                           "disabled clips while in this category.";
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::UserNotAuthenticated: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_NOT_AUTHENTICATED_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
+                    builder.emplace<TextElement>("Failed to create a clip - "
+                                                 "you need to re-authenticate.",
+                                                 MessageElementFlag::Text,
+                                                 MessageColor::System);
                     builder
-                        .emplace<TextElement>(LOGIN_PROMPT_TEXT,
-                                              MessageElementFlag::Text,
-                                              MessageColor::Link)
-                        ->setLink(ACCOUNTS_LINK);
-                    text = QString("%1 %2").arg(
-                        CLIPS_FAILURE_NOT_AUTHENTICATED_TEXT,
-                        LOGIN_PROMPT_TEXT);
+                        .emplace<TextElement>(
+                            "Click here to add your account again.",
+                            MessageElementFlag::Text, MessageColor::Link)
+                        ->setLink({Link::OpenAccountsPage, QString()});
+                    text = "Failed to create a clip - you need to "
+                           "re-authenticate. Click here to add your account "
+                           "again.";
                 }
                 break;
 
                 // This would most likely happen if the service is down, or if the JSON payload returned has changed format
                 case HelixClipError::Unknown:
                 default: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_UNKNOWN_ERROR_TEXT.arg(errorMessage),
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_UNKNOWN_ERROR_TEXT.arg(errorMessage);
+                    text = u"Failed to create a clip: " % errorMessage;
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
             }
