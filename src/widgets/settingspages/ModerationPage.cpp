@@ -100,11 +100,8 @@ ModerationPage::ModerationPage()
 
         // Logs (copied from LoggingMananger)
         getSettings()->logPath.connect(
-            [logsPathLabel, logExplanation](const QString &logPath,
-                                            auto) mutable {
-                QString pathOriginal =
-                    logPath.isEmpty() ? getApp()->getPaths().messageLogDirectory
-                                      : logPath;
+            [logsPathLabel, logExplanation](const QString &logPath) mutable {
+                QString pathOriginal = getLogDir(logPath);
 
                 QString pathShortened =
                     "Logs are saved at <a href=\"file:///" + pathOriginal +
