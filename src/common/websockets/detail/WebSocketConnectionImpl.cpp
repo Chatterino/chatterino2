@@ -10,6 +10,8 @@
 #include <boost/asio/strand.hpp>
 #include <boost/beast/core/bind_handler.hpp>
 #include <boost/beast/websocket/ssl.hpp>
+#include <boost/certify/extensions.hpp>
+#include <boost/certify/https_verification.hpp>
 
 using namespace std::literals::string_view_literals;
 
@@ -463,15 +465,24 @@ TlsWebSocketConnection::TlsWebSocketConnection(
 
 bool TlsWebSocketConnection::setupStream(const std::string &host)
 {
-    // Set SNI Hostname (many hosts need this to handshake successfully)
-    if (::SSL_set_tlsext_host_name(this->stream.next_layer().native_handle(),
-                                   host.c_str()) == 0)
+    // Set the server hostname to match against the DNS subject alternative name
+    // (SAN) entries of `host`.
+    boost::system::error_code ec;
+    boost::certify::set_server_hostname(this->stream.next_layer(), host, ec);
+    if (ec)
     {
-        this->fail({static_cast<int>(::ERR_get_error()),
-                    asio::error::get_ssl_category()},
-                   u"Setting SNI hostname");
+        this->fail(ec, u"Setting server hostname");
         return false;
     }
+
+    // Set SNI Hostname (many hosts need this to handshake successfully)
+    boost::certify::sni_hostname(this->stream.next_layer(), host, ec);
+    if (ec)
+    {
+        this->fail(ec, u"Setting SNI hostname");
+        return false;
+    }
+
     return true;
 }
 

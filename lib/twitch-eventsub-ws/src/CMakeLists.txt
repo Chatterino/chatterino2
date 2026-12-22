@@ -62,6 +62,7 @@ target_link_libraries(${PROJECT_NAME}
         Boost::headers
         OpenSSL::SSL
         OpenSSL::Crypto
+        BoostCertify
         )
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC
