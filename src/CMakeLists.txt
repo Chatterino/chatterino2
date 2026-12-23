@@ -928,6 +928,8 @@ set(SOURCE_FILES
         widgets/splits/SplitCommon.hpp
         widgets/splits/SplitContainer.cpp
         widgets/splits/SplitContainer.hpp
+        widgets/splits/SplitContainerNode.cpp
+        widgets/splits/SplitContainerNode.hpp
         widgets/splits/SplitHeader.cpp
         widgets/splits/SplitHeader.hpp
         widgets/splits/SplitInput.cpp
