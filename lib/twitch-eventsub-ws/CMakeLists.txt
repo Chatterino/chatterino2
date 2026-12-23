@@ -26,7 +26,7 @@ endif()
 find_package(Qt${MAJOR_QT_VERSION} REQUIRED COMPONENTS Core)
 find_package(Python3 COMPONENTS Interpreter)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(cmake/GenerateJson.cmake)
