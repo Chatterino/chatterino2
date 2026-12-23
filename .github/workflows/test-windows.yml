@@ -13,6 +13,8 @@ env:
   TWITCH_PUBSUB_SERVER_TAG: v1.0.12
   HTTPBOX_TAG: v0.2.1
   CONAN_VERSION: 2.35.0
+  # we are temporary using a non-latest version due to missing windows artifacts in the 23.1.8 release
+  # see https://github.com/llvm/llvm-project/issues/254213
   LLVM_VERSION: 22
 
 concurrency:
@@ -61,8 +63,6 @@ jobs:
       - name: Setup LLVM
         uses: ZhongRuoyu/setup-llvm@eea6238baf53d41c1615923680d7a738da584318 # v0.2.0
         with:
-          # we are temporary using a non-latest version due to missing windows artifacts in the 23.1.8 release
-          # see https://github.com/llvm/llvm-project/issues/254213
           llvm-version: ${{ env.LLVM_VERSION }}
 
       - name: Setup sccache
