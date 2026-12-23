@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
   merge_group:
+  push:
+    branches:
+      - master
 
 env:
   TWITCH_PUBSUB_SERVER_TAG: v1.0.12
@@ -40,9 +43,10 @@ jobs:
           persist-credentials: false
 
       - name: Install Qt
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        uses: jprochazk/install-qt-action@df9959b44c98ce798c1027dfd280d6d266429d6e # feat/cache-restore-only
         with:
           cache: true
+          cache-restore-only: ${{ github.ref != 'refs/heads/master' }}
           cache-key-prefix: ${{ runner.os }}-QtCache-${{ matrix.qt-version }}-v2
           modules: ${{ env.QT_MODULES }}
           version: ${{ matrix.qt-version }}
