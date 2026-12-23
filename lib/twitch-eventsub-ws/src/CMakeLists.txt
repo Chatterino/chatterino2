@@ -64,6 +64,14 @@ target_link_libraries(${PROJECT_NAME}
         OpenSSL::Crypto
         )
 
+if("${Boost_VERSION_MAJOR}.${Boost_VERSION_MINOR}.${Boost_VERSION_PATCH}" VERSION_GREATER_EQUAL "1.93.0")
+    # Boost 1.93.0's Json library depends on Boost.Charconv
+    target_link_libraries(${PROJECT_NAME}
+            PUBLIC
+            Boost::charconv
+            )
+endif()
+
 target_compile_definitions(${PROJECT_NAME} PUBLIC
     $<$<AND:$<BOOL:${MSVC}>,$<NOT:$<BOOL:${VCPKG_TARGET_TRIPLET}>>>:BOOST_JSON_NO_LIB>
     $<$<BOOL:${WIN32}>:_WIN32_WINNT=0x0A00> # Windows 10
