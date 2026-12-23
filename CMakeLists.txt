@@ -57,9 +57,16 @@ set(CHATTERINO_EXTRA_BUILD_STRING "" CACHE STRING "Provide an extra string to sh
 
 set(USE_ALTERNATE_LINKER "" CACHE STRING "Use alternate linker. Leave empty for system default. CMake 3.29 users can use CMAKE_LINKER_TYPE instead.")
 
+if(NOT DEFINED Boost_USE_STATIC_LIBS)
+    # We prefer to default to Boost static libs
+    # Users/packagers can still disable this with -DBoost_USE_STATIC_LIBS=Off
+    message(STATUS "Enabling Boost static libs. Disable with -DBoost_USE_STATIC_LIBS=Off")
+    set(Boost_USE_STATIC_LIBS ON)
+endif()
+
 if(BUILD_EMBED)
     # chatterino-embed is a shared library that needs all its sources to be
-    # compiled with -fPIC. Because many of our libraries will be statically 
+    # compiled with -fPIC. Because many of our libraries will be statically
     # linked, this enables PIC globally.
     set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 endif()
