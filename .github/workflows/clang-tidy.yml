@@ -3,14 +3,39 @@ name: clang-tidy
 
 on:
   pull_request:
+  push:
+    branches:
+      - master
 
 concurrency:
   group: clang-tidy-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Populate the Qt cache for the review job.
+  # The review job shouldn't run on `master`, so this needs to be separate from it.
+  cache-qt:
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+    name: "Cache Qt (ubuntu-24.04, Qt 6.11.1)"
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Install Qt6
+        uses: jprochazk/install-qt-action@df9959b44c98ce798c1027dfd280d6d266429d6e # feat/cache-restore-only
+        with:
+          cache: true
+          cache-restore-only: false
+          cache-key-prefix: ${{ runner.os }}-QtCache-6.11.1-v2
+          modules: qtimageformats
+          version: 6.11.1
+          dir: ${{ github.workspace }}/.qtinstall
+          set-env: false
+          install-deps: false
+
   review:
-    if: ${{ !contains(github.event.pull_request.labels.*.name, 'skip-clang-tidy') }}
+    if: >-
+      github.event_name == 'pull_request' &&
+      !contains(github.event.pull_request.labels.*.name, 'skip-clang-tidy')
     name: "clang-tidy ${{ matrix.os }}, Qt ${{ matrix.qt-version }})"
     runs-on: ${{ matrix.os }}
     strategy:
@@ -32,9 +57,10 @@ jobs:
 
       - name: Install Qt6
         if: startsWith(matrix.qt-version, '6.')
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        uses: jprochazk/install-qt-action@df9959b44c98ce798c1027dfd280d6d266429d6e # feat/cache-restore-only
         with:
           cache: true
+          cache-restore-only: true
           cache-key-prefix: ${{ runner.os }}-QtCache-${{ matrix.qt-version }}-v2
           modules: qtimageformats
           version: ${{ matrix.qt-version }}
