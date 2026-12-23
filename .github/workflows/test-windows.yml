@@ -5,11 +5,15 @@ on:
   pull_request:
   workflow_dispatch:
   merge_group:
+  push:
+    branches:
+      - master
 
 env:
   TWITCH_PUBSUB_SERVER_TAG: v1.0.12
   HTTPBOX_TAG: v0.2.1
   CONAN_VERSION: 2.35.0
+  LLVM_VERSION: 22
 
 concurrency:
   group: test-windows-${{ github.ref }}
@@ -59,7 +63,7 @@ jobs:
         with:
           # we are temporary using a non-latest version due to missing windows artifacts in the 23.1.8 release
           # see https://github.com/llvm/llvm-project/issues/254213
-          llvm-version: 22
+          llvm-version: ${{ env.LLVM_VERSION }}
 
       - name: Setup sccache
         # sccache v0.7.4
@@ -67,10 +71,10 @@ jobs:
         with:
           variant: sccache
           # only save on the default (master) branch
-          save: ${{ github.event_name == 'push' }}
-          key: sccache-test-${{ matrix.os }}-clang23-${{ matrix.qt-version }}-${{ matrix.skip-crashpad }}
+          save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+          key: sccache-test-${{ matrix.os }}-clang${{ env.LLVM_VERSION }}-${{ matrix.qt-version }}-${{ matrix.skip-crashpad }}
           restore-keys: |
-            sccache-test-${{ matrix.os }}-clang23-${{ matrix.qt-version }}
+            sccache-test-${{ matrix.os }}-clang${{ env.LLVM_VERSION }}-${{ matrix.qt-version }}
 
       - name: Cache conan packages
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
