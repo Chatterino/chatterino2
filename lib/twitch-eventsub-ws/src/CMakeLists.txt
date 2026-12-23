@@ -66,10 +66,14 @@ target_link_libraries(${PROJECT_NAME}
 
 if("${Boost_VERSION_MAJOR}.${Boost_VERSION_MINOR}.${Boost_VERSION_PATCH}" VERSION_GREATER_EQUAL "1.93.0")
     # Boost 1.93.0's Json library depends on Boost.Charconv
-    target_link_libraries(${PROJECT_NAME}
-            PUBLIC
-            Boost::charconv
-            )
+    if(TARGET Boost::charconv)
+        target_link_libraries(${PROJECT_NAME}
+                PUBLIC
+                Boost::charconv
+                )
+    else()
+        message(STATUS "Boost::charconv not found")
+    endif()
 endif()
 
 target_compile_definitions(${PROJECT_NAME} PUBLIC
