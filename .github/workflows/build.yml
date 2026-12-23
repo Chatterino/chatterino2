@@ -254,7 +254,7 @@ jobs:
           cd build
           conan install .. `
               -s build_type=RelWithDebInfo `
-              -c tools.cmake.cmaketoolchain:generator="NMake Makefiles" `
+              -c tools.cmake.cmaketoolchain:generator="Ninja" `
               -b missing `
               --output-folder=. `
               -o with_openssl3="True"
@@ -266,7 +266,7 @@ jobs:
         run: |
           cd build
           cmake `
-              -G"NMake Makefiles" `
+              -G Ninja `
               -DCMAKE_BUILD_TYPE=RelWithDebInfo `
               -DCMAKE_TOOLCHAIN_FILE="conan_toolchain.cmake" `
               -DUSE_PRECOMPILED_HEADERS=ON `
@@ -276,16 +276,14 @@ jobs:
               -DFORCE_JSON_GENERATION=Off `
               -DCHATTERINO_SPELLCHECK=On `
               ..
-          set cl=/MP
-          nmake /S /NOLOGO
+          ninja
 
       - name: Build crashpad (Windows)
         if: startsWith(matrix.os, 'windows') && !matrix.skip-crashpad
         shell: pwsh
         run: |
           cd build
-          set cl=/MP
-          nmake /S /NOLOGO chatterino-crash-handler
+          ninja chatterino-crash-handler
           mkdir Chatterino2/crashpad
           cp bin/crashpad/crashpad-handler.exe Chatterino2/crashpad/crashpad-handler.exe
           7z a bin/chatterino-Qt-${{ matrix.qt-version }}.pdb.7z bin/chatterino.pdb
