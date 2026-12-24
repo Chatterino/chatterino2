@@ -24,6 +24,10 @@ class SvgButton;
  */
 enum class WindowType { Main, Popup, Attached };
 
+#if defined(Q_OS_LINUX) || defined(Q_OS_WIN)
+#    define CHATTERINO_SUPPORTS_WINDOW_TRANSPARENCY
+#endif
+
 class Window : public BaseWindow
 {
     Q_OBJECT
@@ -68,6 +72,10 @@ private:
     void updateStreamerModeIcon();
 
     std::optional<size_t> popupID_;
+
+#ifdef CHATTERINO_SUPPORTS_WINDOW_TRANSPARENCY
+    void updateWindowTransparency();
+#endif
 
     friend class Notebook;
 };
