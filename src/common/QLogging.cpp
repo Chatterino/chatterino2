@@ -65,6 +65,8 @@ Q_LOGGING_CATEGORY(chatterinoTwitchLiveController,
 Q_LOGGING_CATEGORY(chatterinoUpdate, "chatterino.update", logThreshold);
 Q_LOGGING_CATEGORY(chatterinoWebsocket, "chatterino.websocket", logThreshold);
 Q_LOGGING_CATEGORY(chatterinoWidget, "chatterino.widget", logThreshold);
+Q_LOGGING_CATEGORY(chatterinoWidgetSettingsPage,
+                   "chatterino.widget.settings.page", logThreshold);
 Q_LOGGING_CATEGORY(chatterinoWindowmanager, "chatterino.windowmanager",
                    logThreshold);
 Q_LOGGING_CATEGORY(chatterinoXDG, "chatterino.xdg", logThreshold);
