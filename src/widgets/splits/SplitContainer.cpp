@@ -626,16 +626,28 @@ void SplitContainer::mouseReleaseEvent(QMouseEvent *event)
 
 void SplitContainer::paintSplitBorder(Node *node, QPainter *painter)
 {
+    const auto dividerColor = this->theme->tabs.dividerLine;
+    const auto drawBorder = [painter, &dividerColor](QRectF rect) {
+        if (rect.isEmpty())
+        {
+            return;
+        }
+
+        painter->fillRect(rect.left(), rect.top(), rect.width(), 1,
+                          dividerColor);
+        painter->fillRect(rect.left(), rect.bottom(), rect.width(), 1,
+                          dividerColor);
+        painter->fillRect(rect.left(), rect.top(), 1, rect.height(),
+                          dividerColor);
+        painter->fillRect(rect.right(), rect.top(), 1, rect.height(),
+                          dividerColor);
+    };
+
     switch (node->type_)
     {
-        case Node::Type::Split: {
-            QRectF nodeRect = node->geometry_;
-            painter->setPen(this->theme->tabs.dividerLine);
-            QPainterPath p = QPainterPath();
-            p.addRect(nodeRect);
-            painter->strokePath(p, painter->pen());
-        }
-        break;
+        case Node::Type::Split:
+            drawBorder(node->geometry_);
+            break;
         case Node::Type::VerticalContainer:
         case Node::Type::HorizontalContainer: {
             for (const auto &child : node->children_)
