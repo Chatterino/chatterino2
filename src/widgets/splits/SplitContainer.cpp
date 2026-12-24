@@ -215,9 +215,6 @@ void SplitContainer::addSplit(Split *split)
     assertInGuiThread();
 
     split->setParent(this);
-    split->show();
-    split->setFocus(Qt::FocusReason::MouseFocusReason);
-    this->unsetCursor();
     this->splits_.push_back(split);
 
     this->refreshTab();
@@ -301,6 +298,10 @@ void SplitContainer::addSplit(Split *split)
                                                    .direction = dir,
                                                });
         });
+
+    split->show();
+    split->setFocus(Qt::FocusReason::MouseFocusReason);
+    this->unsetCursor();
 
     this->layout();
 }
