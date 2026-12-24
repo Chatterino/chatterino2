@@ -16,4 +16,7 @@ namespace chatterino::commands {
 
 QString sendReply(const CommandContext &ctx);
 
+/// /replyto <message-id> <message>
+QString sendReplyToID(const CommandContext &ctx);
+
 }  // namespace chatterino::commands
