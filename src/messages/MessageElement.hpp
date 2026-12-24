@@ -535,7 +535,9 @@ public:
     void addToContainer(MessageLayoutContainer &container,
                         const MessageLayoutContext &ctx) override;
     EmotePtr getEmote() const;
+    MessageColor getTextElementColor() const;
 
+    bool isGigantified() const;
     EmoteElement *setGigantified(bool gigantified);
 
     QJsonObject toJson() const override;
@@ -584,6 +586,8 @@ public:
     const std::vector<Emote> &getEmotes() const;
     std::vector<Emote> getUniqueEmotes() const;
     const std::vector<QString> &getEmoteTooltips() const;
+
+    MessageColor getTextElementColor() const;
 
     QJsonObject toJson() const override;
     std::string_view type() const override;
@@ -672,6 +676,8 @@ public:
     QJsonObject toJson() const override;
     std::string_view type() const override;
     std::unique_ptr<MessageElement> clone() const override;
+
+    QColor getColor() const;
 
 protected:
     MessageLayoutElement *makeImageLayoutElement(const ImagePtr &image,
