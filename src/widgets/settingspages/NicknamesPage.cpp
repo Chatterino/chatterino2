@@ -266,8 +266,8 @@ NicknamesPage::NicknamesPage()
 
 void NicknamesPage::addAccountsTab()
 {
-    auto accounts = LayoutCreator{this->tabs_}.appendTab(new QVBoxLayout,
-                                                         "By user ID");
+    auto accounts =
+        LayoutCreator{this->tabs_}.appendTab(new QVBoxLayout, "By user ID");
     auto *model = new AccountNicknamesModel(
         getApp()->getUserData(), [this](const QString &id) {
             this->rememberAccountNickname(id);
@@ -287,8 +287,8 @@ void NicknamesPage::addAccountsTab()
 
 void NicknamesPage::addRulesTab()
 {
-    auto rules = LayoutCreator{this->tabs_}.appendTab(new QVBoxLayout,
-                                                      "By username");
+    auto rules =
+        LayoutCreator{this->tabs_}.appendTab(new QVBoxLayout, "By username");
     rules.emplace<QLabel>("Username and regex matches take precedence over "
                           "Twitch account nicknames.");
     this->rules_ = rules
