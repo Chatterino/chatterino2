@@ -61,30 +61,6 @@ c2.ChannelType = {
 -- Begin src/controllers/plugins/api/Accounts.hpp
 
 
----@class c2.TwitchAccount
-c2.TwitchAccount = {}
-
---- Returns true if the account this object points to is valid.
---- If the object expired, returns false
----
----@return boolean success
-function c2.TwitchAccount:is_valid() end
-
----@return string user_login The (login) name of the account
-function c2.TwitchAccount:login() end
-
----@return string user_id The Twitch user ID of the account
-function c2.TwitchAccount:id() end
-
----@return string? color Color in chat of this account. `nil` if not yet known
-function c2.TwitchAccount:color() end
-
----@return boolean is_anon `true` if this account is an anonymous account (no associated Twitch user)
-function c2.TwitchAccount:is_anon() end
-
----@return string str
-function c2.TwitchAccount:__tostring() end
-
 ---Gets the currently logged in Twitch account. This account might be an anonymous one (see `is_anon`).
 ---@return c2.TwitchAccount account
 function c2.current_account() end
@@ -790,7 +766,7 @@ function c2.Message:clone() end
 ---@field highlight_color? string|nil The color of the highlight (if any)
 ---@field elements? (MessageElementInit|MessageElement)[] The elements of the message
 
----@alias MessageColor "text"|"link"|"system"|string A color for a text element - "text", "link", and "system" are special values that take the current theme into account
+---@alias MessageColor "text"|"link"|"system"|string A color for a text element - "text", "link", and "system" are special values that take the current theme into account. Colors prefixed with "username:" (e.g. "username:#ff0000") are the color of a user's username, so they might look different in chat if "Readable username colors" is enabled
 
 --- Creates a new message
 ---
@@ -947,6 +923,35 @@ c2.MessageContext = {
 
 -- End src/controllers/plugins/api/Message.hpp
 
+-- Begin src/controllers/plugins/api/TwitchAccountRef.hpp
+
+
+---@class c2.TwitchAccount
+c2.TwitchAccount = {}
+
+--- Returns true if the account this object points to is valid.
+--- If the object expired, returns false
+---
+---@return boolean success
+function c2.TwitchAccount:is_valid() end
+
+---@return string user_login The (login) name of the account
+function c2.TwitchAccount:login() end
+
+---@return string user_id The Twitch user ID of the account
+function c2.TwitchAccount:id() end
+
+---@return string? color Color in chat of this account. `nil` if not yet known
+function c2.TwitchAccount:color() end
+
+---@return boolean is_anon `true` if this account is an anonymous account (no associated Twitch user)
+function c2.TwitchAccount:is_anon() end
+
+
+---@return string str
+function c2.TwitchAccount:__tostring() end
+-- End src/controllers/plugins/api/TwitchAccountRef.hpp
+
 -- Begin src/controllers/plugins/api/WebSocket.hpp
 
 ---@class c2.WebSocket
@@ -983,7 +988,7 @@ function c2.WebSocket:send_binary(data) end
 
 -- Begin src/controllers/plugins/api/WindowManager.hpp
 
--- Begin src/widgets/splits/SplitContainer.hpp
+-- Begin src/widgets/splits/SplitContainerNode.hpp
 
 ---@enum c2.SplitContainerNodeType
 c2.SplitContainerNodeType = {
@@ -993,7 +998,7 @@ c2.SplitContainerNodeType = {
     HorizontalContainer = {}, ---@type c2.SplitContainerNodeType.HorizontalContainer
 }
 
--- End src/widgets/splits/SplitContainer.hpp
+-- End src/widgets/splits/SplitContainerNode.hpp
 
 -- Begin src/widgets/Window.hpp
 

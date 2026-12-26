@@ -108,7 +108,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ff00ff7f",
+                    "color": "username:#ff00ff7f",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -173,6 +173,7 @@
             "twitchBadgeInfos": {
             },
             "twitchBadges": [
+                "moderator",
                 "bits"
             ],
             "userID": "100229878",

@@ -168,6 +168,30 @@ IndirectChannel SplitDescriptor::decodeChannel() const
     return Channel::getEmpty();
 }
 
+void SplitDescriptor::setChannel(const IndirectChannel &chan)
+{
+    this->type_ = qmagicenum::SerializedName::enumNameString(chan.getType());
+    switch (chan.getType())
+    {
+        case Channel::Type::Twitch:
+        case Channel::Type::Misc:
+            this->channelName_ = chan.get()->getName();
+            break;
+
+        case Channel::Type::TwitchWhispers:
+        case Channel::Type::TwitchWatching:
+        case Channel::Type::TwitchMentions:
+        case Channel::Type::TwitchLive:
+        case Channel::Type::TwitchAutomod:
+
+        // FIXME: Remove these (#5703)
+        case Channel::Type::None:
+        case Channel::Type::Direct:
+        case Channel::Type::TwitchEnd:
+            break;
+    }
+}
+
 SplitNodeDescriptor::SplitNodeDescriptor(SplitDescriptor descriptor)
     : SplitDescriptor(std::move(descriptor))
 {
@@ -254,6 +278,8 @@ TabDescriptor TabDescriptor::loadFromJSON(const QJsonObject &tabObj)
 
     // Load tab "highlightsEnabled" state
     tab.highlightsEnabled_ = tabObj.value("highlightsEnabled").toBool(true);
+
+    tab.alwaysShow_ = tabObj.value("alwaysShow").toBool(false);
 
     QJsonObject splitRoot = tabObj.value("splits2").toObject();
 

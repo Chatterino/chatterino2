@@ -176,14 +176,16 @@ void SplitInput::handleImagePaste(const QMimeData *source)
     auto channel = this->split_->getChannel();
     auto *imageUploader = getApp()->getImageUploader();
 
-    auto [images, imageProcessError] = imageUploader->getImages(source);
-    if (images.empty())
+    auto images = ImageUploader::getImages(source);
+    if (!images.has_value())
     {
         channel->addSystemMessage(
             QString("An error occurred trying to process your image: %1")
-                .arg(imageProcessError));
+                .arg(images.error()));
         return;
     }
+
+    assert(!images->empty());
 
     if (getSettings()->askOnImageUpload.getValue())
     {
@@ -228,7 +230,7 @@ void SplitInput::handleImagePaste(const QMimeData *source)
     }
 
     QPointer<ResizingTextEdit> edit = this->ui_.textEdit;
-    imageUploader->upload(std::move(images), channel, edit);
+    imageUploader->upload(std::move(images.value()), channel, edit);
 }
 
 void SplitInput::initLayout()
@@ -653,6 +655,14 @@ int SplitInput::scaledMaxHeight() const
 void SplitInput::addShortcuts()
 {
     HotkeyController::HotkeyMap actions{
+        {"cancelReply",
+         [this](const std::vector<QString> &) -> QString {
+             if (this->replyTarget_ != nullptr)
+             {
+                 this->setReply(nullptr);
+             }
+             return {};
+         }},
         {"cursorToStart",
          [this](const std::vector<QString> &arguments) -> QString {
              this->stopHistorySearchIfNecessary();
@@ -738,6 +748,29 @@ void SplitInput::addShortcuts()
          [this](const std::vector<QString> &arguments) -> QString {
              this->stopHistorySearchIfNecessary();
              return this->handleSendMessage(arguments);
+         }},
+        {"selectReplyTarget",
+         [this](const std::vector<QString> &arguments) -> QString {
+             if (arguments.size() != 1)
+             {
+                 return "selectReplyTarget action requires one argument: "
+                        "older or newer";
+             }
+             if (arguments[0] == "older")
+             {
+                 this->channelView_->navigateReplyTarget(
+                     this->replyTarget_, ReplyTargetDirection::Older);
+             }
+             else if (arguments[0] == "newer")
+             {
+                 this->channelView_->navigateReplyTarget(
+                     this->replyTarget_, ReplyTargetDirection::Newer);
+             }
+             else
+             {
+                 return "Unknown reply target direction. Use older or newer";
+             }
+             return {};
          }},
         {"previousMessage",
          [this](const std::vector<QString> &arguments) -> QString {
@@ -920,6 +953,15 @@ void SplitInput::addShortcuts()
              return {};
          }},
     };
+
+    if (!this->enableInlineReplying_)
+    {
+        // Disable the hotkey if inline replying is not enabled (i.e. reply popups)
+        // The reply thread popup uses the `Popup windows -> Close` hotkey already,
+        // and clearing its reply target would leave it open but make subsequent
+        // messages send outside the thread
+        actions["cancelReply"] = nullptr;
+    }
 
     this->shortcuts_ = getApp()->getHotkeys()->shortcutsForCategory(
         HotkeyCategory::SplitInput, actions, this->parentWidget());
@@ -1636,6 +1678,7 @@ void SplitInput::clearReplyTarget()
 {
     this->ui_.textEdit->setIgnoredCompletionPrefix({});
     this->replyTarget_.reset();
+    this->channelView_->clearReplyNavigationTarget();
     this->ui_.replyMessage->clearMessage();
     this->ui_.vbox->setSpacing(0);
     if (!this->isHidden())

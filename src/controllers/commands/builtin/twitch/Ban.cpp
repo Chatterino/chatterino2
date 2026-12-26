@@ -4,9 +4,7 @@
 
 #include "controllers/commands/builtin/twitch/Ban.hpp"
 
-#include "Application.hpp"
 #include "common/QLogging.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/commands/common/ChannelAction.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -145,8 +143,7 @@ QString sendBan(const CommandContext &ctx)
 
     assert(!actions.value().empty());
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage("You must be logged in to ban someone!");
         return "";
@@ -190,7 +187,7 @@ QString sendBan(const CommandContext &ctx)
             getHelix()->fetchUsers(
                 userIDs, userLoginsToFetch,
                 [channel{ctx.channel}, actionChannel{action.channel},
-                 actionTarget{action.target}, currentUser, reason,
+                 actionTarget{action.target}, currentUser{ctx.executor}, reason,
                  userLoginsToFetch](const auto &users) mutable {
                     if (!actionChannel.hydrateFrom(users))
                     {
@@ -221,7 +218,7 @@ QString sendBan(const CommandContext &ctx)
         {
             // If both IDs are available, we do no hydration & just use the id as the display name
             banUserByID(ctx.channel, action.channel.id,
-                        currentUser->getUserId(), action.target.id, reason,
+                        ctx.executor->getUserId(), action.target.id, reason,
                         action.target.id);
         }
     }
@@ -256,8 +253,7 @@ QString sendBanById(const CommandContext &ctx)
         return "";
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         channel->addSystemMessage("You must be logged in to ban someone!");
         return "";
@@ -266,7 +262,7 @@ QString sendBanById(const CommandContext &ctx)
     auto target = words.at(1);
     auto reason = words.mid(2).join(' ');
 
-    banUserByID(channel, twitchChannel->roomId(), currentUser->getUserId(),
+    banUserByID(channel, twitchChannel->roomId(), ctx.executor->getUserId(),
                 target, reason, target);
 
     return "";
@@ -296,8 +292,7 @@ QString sendTimeout(const CommandContext &ctx)
 
     assert(!actions.value().empty());
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You must be logged in to timeout someone!");
@@ -343,7 +338,7 @@ QString sendTimeout(const CommandContext &ctx)
                 userIDs, userLoginsToFetch,
                 [channel{ctx.channel}, duration{action.duration},
                  actionChannel{action.channel}, actionTarget{action.target},
-                 currentUser, reason,
+                 currentUser{ctx.executor}, reason,
                  userLoginsToFetch](const auto &users) mutable {
                     if (!actionChannel.hydrateFrom(users))
                     {
@@ -374,7 +369,7 @@ QString sendTimeout(const CommandContext &ctx)
         {
             // If both IDs are available, we do no hydration & just use the id as the display name
             timeoutUserByID(ctx.channel, action.channel.id,
-                            currentUser->getUserId(), action.target.id,
+                            ctx.executor->getUserId(), action.target.id,
                             action.duration, reason, action.target.id);
         }
     }

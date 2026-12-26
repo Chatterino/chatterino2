@@ -227,6 +227,10 @@ public:
         "/appearance/messages/hideDeletionActions", false};
     BoolSetting colorizeNicknames = {"/appearance/messages/colorizeNicknames",
                                      true};
+    BoolSetting readableUsernameColors = {
+        "/appearance/messages/readableUsernameColors",
+        true,
+    };
     EnumSetting<UsernameDisplayMode> usernameDisplayMode = {
         "/appearance/messages/usernameDisplayMode",
         UsernameDisplayMode::UsernameAndLocalizedName};
@@ -467,6 +471,7 @@ public:
     BoolSetting animateEmotes = {"/emotes/enableGifAnimations", true};
     BoolSetting enableZeroWidthEmotes = {"/emotes/enableZeroWidthEmotes", true};
     FloatSetting emoteScale = {"/emotes/scale", 1.f};
+    FloatSetting gigantifiedEmoteScale = {"/emotes/gigantifiedScale", 4.F};
     EnumStringSetting<EmoteTooltipScale> emoteTooltipScale = {
         "/emotes/tooltipScale",
         EmoteTooltipScale::Medium,
@@ -666,6 +671,7 @@ public:
         "/misc/chatSendProtocol", ChatSendProtocol::Default};
 
     BoolSetting openLinksIncognito = {"/misc/openLinksIncognito", 0};
+    BoolSetting openStreamsIncognito = {"/misc/openStreamsIncognito", true};
 
     EnumSetting<ThumbnailPreviewMode> emotesTooltipPreview = {
         "/misc/emotesTooltipPreview",

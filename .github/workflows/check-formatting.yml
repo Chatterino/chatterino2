@@ -28,12 +28,27 @@ jobs:
       - name: Install clang-format
         run: sudo apt-get -y install dos2unix
 
+        # Check available clang-format versions here:
+        # https://pypi.org/project/clang-format/#history
       - name: Check formatting
-        uses: DoozyX/clang-format-lint-action@bcb4eb2cb0d707ee4f3e5cc3b456eb075f12cf73 # v0.20
-        with:
-          source: "./src ./tests/src ./benchmarks/src ./mocks/include ./lib/twitch-eventsub-ws/include ./lib/twitch-eventsub-ws/src"
-          extensions: "hpp,cpp"
-          clangFormatVersion: 19
+        run: |
+          shopt -s globstar
+          pipx run clang-format==23.1.5 \
+              -i \
+              --verbose \
+              src/**/*.hpp \
+              src/**/*.cpp \
+              tests/src/**/*.hpp \
+              tests/src/**/*.cpp \
+              benchmarks/src/**/*.hpp \
+              benchmarks/src/**/*.cpp \
+              mocks/include/**/*.hpp \
+              lib/twitch-eventsub-ws/include/**/*.hpp \
+              lib/twitch-eventsub-ws/src/**/*.cpp
+
+      - name: Show diff
+        run: git --no-pager diff --exit-code --color=never
+        shell: bash
 
       - name: Check line-endings
         run: ./scripts/check-line-endings.sh

@@ -39,6 +39,7 @@ namespace chatterino {
 class EditableModelView;
 class IndirectChannel;
 class Channel;
+class SizedNotebook;
 using ChannelPtr = std::shared_ptr<Channel>;
 
 class SelectChannelDialog final : public BaseWindow
@@ -86,6 +87,9 @@ private:
 
         detail::AutoCheckedRadioButton *automod;
         QLabel *automodLabel;
+
+        SizedNotebook *notebook;
+        QWidget *twitchPage;
     } ui_{};
 
     EventFilter tabFilter_;
