@@ -231,10 +231,14 @@ struct Frames::DynamicFrames : Storage {
         {
             return false;
         }
+        // A negative loop count means the animation loops forever
         if (this->remainingLoops > 0)
         {
             --this->remainingLoops;
         }
+
+        // Reopen the image to start the next loop. Not all formats support
+        // jumping back to the first frame
         this->reader.reset();
         this->buffer.seek(0);
         this->reader = std::make_unique<QImageReader>(&this->buffer);
