@@ -37,8 +37,16 @@ public:
                       SettingsTabId id);
 
     void setSelected(bool selected_);
+
+    /// Returns the page if it has been initialized.
+    ///
+    /// If the page has not yet been initialized, this returns a null pointer.
+    SettingsPage *getPage() const;
+
+    /// Returns the page.
+    ///
+    /// If the page has not yet been initialized, this initializes the page.
     SettingsPage *page();
-    SettingsPage *pageIfLoaded() const;
     SettingsTabId id() const;
 
     const QString &name() const;

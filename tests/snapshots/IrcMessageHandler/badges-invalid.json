@@ -184,7 +184,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -243,7 +243,7 @@
             "loginName": "badgy",
             "messageText": "badge",
             "searchText": "badgy  badgy: badge ",
-            "serverReceivedTime": "2024-09-19T16:40:56Z",
+            "timestamp": "2024-09-19T16:40:56Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "27"

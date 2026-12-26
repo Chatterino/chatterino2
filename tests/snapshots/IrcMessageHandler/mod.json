@@ -68,7 +68,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -173,7 +173,7 @@
             "loginName": "testaccount_420",
             "messageText": "-tags Kreygasm, Kreygasm",
             "searchText": "testaccount_420(테스트계정420) 테스트계정420 testaccount_420: -tags Kreygasm, Kreygasm ",
-            "serverReceivedTime": "2020-05-31T10:47:16Z",
+            "timestamp": "2020-05-31T10:47:16Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "34"

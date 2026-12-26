@@ -62,7 +62,7 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "MentionElement",
-                    "userColor": "#ff008000",
+                    "userColor": "username:#ff008000",
                     "userLoginName": "ronni",
                     "words": [
                         "ronni"
@@ -195,7 +195,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ff008000",
+                    "color": "username:#ff008000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -240,7 +240,7 @@
             "loginName": "ronni",
             "messageText": "Great stream -- keep it up!",
             "searchText": "ronni  ronni: Great stream -- keep it up! ",
-            "serverReceivedTime": "2017-10-05T23:36:12Z",
+            "timestamp": "2017-10-05T23:36:12Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
             },

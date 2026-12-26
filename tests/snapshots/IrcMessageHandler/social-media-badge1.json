@@ -78,7 +78,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ffff4500",
+                    "color": "username:#ffff4500",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -132,14 +132,15 @@
             ],
             "externalBadges": [
             ],
-            "flags": "Collapsed|UncategorizedNotification",
+            "flags": "Highlighted|Collapsed|UncategorizedNotification",
             "frozen": false,
+            "highlightColor": "#64c466ff",
             "id": "b468ef1c-f072-4ef9-a620-d7c4bdb8832f",
             "localizedName": "",
             "loginName": "gunny_q",
             "messageText": "Wooohooo, I got a social media badge! or another one",
             "searchText": "gunny_q  gunny_q: Wooohooo, I got a social media badge! or another one ",
-            "serverReceivedTime": "2026-04-06T03:02:37Z",
+            "timestamp": "2026-04-06T03:02:37Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
             },
@@ -193,7 +194,7 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "MentionElement",
-                    "userColor": "#ffff4500",
+                    "userColor": "username:#ffff4500",
                     "userLoginName": "gunny_q",
                     "words": [
                         "Gunny_Q"
@@ -223,14 +224,15 @@
             ],
             "externalBadges": [
             ],
-            "flags": "System|DoNotTriggerNotification|UncategorizedNotification",
+            "flags": "System|Highlighted|DoNotTriggerNotification|UncategorizedNotification",
             "frozen": false,
+            "highlightColor": "#64c466ff",
             "id": "",
             "localizedName": "",
             "loginName": "",
             "messageText": "Gunny_Q earned a Level 1 Social Media Badge!",
             "searchText": "Gunny_Q earned a Level 1 Social Media Badge!",
-            "serverReceivedTime": "",
+            "timestamp": "",
             "timeoutUser": "",
             "twitchBadgeInfos": {
             },

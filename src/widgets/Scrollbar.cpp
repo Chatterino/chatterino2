@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QTimer>
 
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -59,6 +60,14 @@ Scrollbar::Scrollbar(size_t messagesLimit, ChannelView *parent)
             this->update();
         },
         this->signalHolder);
+
+    getSettings()->lastMessageColor.connect(
+        [this](const QString &newValue) {
+            this->lastMessageMarkerColor_ =
+                newValue.isEmpty() ? QColor() : QColor(newValue);
+            this->update();
+        },
+        this->signalHolder);
 }
 
 boost::circular_buffer<ScrollbarHighlight> Scrollbar::getHighlights() const
@@ -101,6 +110,17 @@ void Scrollbar::replaceHighlight(size_t index, ScrollbarHighlight replacement)
 void Scrollbar::clearHighlights()
 {
     this->highlights_.clear();
+}
+
+void Scrollbar::setLastMessageMarker(std::optional<qreal> relativePosition)
+{
+    if (this->lastMessageMarkerRelativePosition_ == relativePosition)
+    {
+        return;
+    }
+
+    this->lastMessageMarkerRelativePosition_ = relativePosition;
+    this->update();
 }
 
 void Scrollbar::scrollToBottom(bool animate)
@@ -297,10 +317,6 @@ void Scrollbar::paintEvent(QPaintEvent * /*event*/)
     QPainter painter(this);
     painter.fillRect(this->rect(), this->theme->scrollbars.background);
 
-    bool enableRedeemedHighlights = getSettings()->enableRedeemedHighlight;
-    bool enableFirstMessageHighlights =
-        getSettings()->enableFirstMessageHighlight;
-
     if (this->shouldShowThumb())
     {
         this->thumbRect_.setX(xOffset);
@@ -336,36 +352,47 @@ void Scrollbar::paintEvent(QPaintEvent * /*event*/)
                 continue;
             }
 
-            if (highlight.isRedeemedHighlight() && !enableRedeemedHighlights)
-            {
-                continue;
-            }
-
-            if (highlight.isFirstMessageHighlight() &&
-                !enableFirstMessageHighlights)
-            {
-                continue;
-            }
-
             QColor color = highlight.getColor();
             color.setAlpha(255);
 
             int y = static_cast<int>(dY * static_cast<float>(i));
             switch (highlight.getStyle())
             {
-                case ScrollbarHighlight::Default: {
+                case ScrollbarHighlight::Style::Default: {
                     painter.fillRect(w / 8 * 3, y, w / 4, highlightHeight,
                                      color);
                 }
                 break;
 
-                case ScrollbarHighlight::Line: {
+                case ScrollbarHighlight::Style::Line: {
                     painter.fillRect(0, y, w, 1, color);
                 }
                 break;
 
-                case ScrollbarHighlight::None:;
+                case ScrollbarHighlight::Style::None:;
             }
+        }
+    }
+
+    if (this->lastMessageMarkerRelativePosition_.has_value() &&
+        this->lastMessageMarkerColor_.isValid())
+    {
+        const auto range = this->maximum_ - this->minimum_;
+
+        if (range > 0 && *this->lastMessageMarkerRelativePosition_ >= 0 &&
+            *this->lastMessageMarkerRelativePosition_ <= range)
+        {
+            const auto relativePosition =
+                *this->lastMessageMarkerRelativePosition_ / range;
+
+            const auto y = std::clamp(static_cast<int>(std::lround(
+                                          relativePosition * this->height())),
+                                      0, std::max(0, this->height() - 1));
+
+            QColor color = this->lastMessageMarkerColor_;
+            color.setAlpha(255);
+
+            painter.fillRect(0, y, this->width(), 1, color);
         }
     }
 }

@@ -6,6 +6,7 @@
 
 #include "common/Args.hpp"
 #include "common/Channel.hpp"
+#include "common/Modes.hpp"
 #include "common/Version.hpp"
 #include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/Command.hpp"
@@ -152,9 +153,11 @@ IApplication::~IApplication()
 // to each other
 
 Application::Application(Settings &_settings, const Paths &paths,
-                         const Args &_args, Updates &_updates)
+                         const Args &_args, const Modes &modes,
+                         Updates &_updates)
     : paths_(paths)
     , args_(_args)
+    , modes_(modes)
     , themes(new Theme(paths))
     , fonts(new Fonts(_settings))
     , logging(new Logging(_settings))
@@ -206,13 +209,12 @@ Application::~Application()
     INSTANCE = nullptr;
 }
 
-void Application::initialize(Settings &settings, const Modes &modes,
-                             const Paths &paths)
+void Application::initialize(Settings &settings, const Paths &paths)
 {
     assert(!this->initialized);
 
     // Show changelog
-    if (!this->args_.isFramelessEmbed &&
+    if (!this->args_.isAnyEmbed() &&
         getSettings()->currentVersion.getValue() != "" &&
         getSettings()->currentVersion.getValue() != CHATTERINO_VERSION)
     {
@@ -227,7 +229,7 @@ void Application::initialize(Settings &settings, const Modes &modes,
         }
     }
 
-    if (!this->args_.isFramelessEmbed)
+    if (!this->args_.isAnyEmbed())
     {
         getSettings()->currentVersion.setValue(CHATTERINO_VERSION);
     }
@@ -260,7 +262,7 @@ void Application::initialize(Settings &settings, const Modes &modes,
     // Show crash message.
     // On Windows, the crash message was already shown.
 #ifndef Q_OS_WIN
-    if (!this->args_.isFramelessEmbed && this->args_.crashRecovery)
+    if (!this->args_.isAnyEmbed() && this->args_.crashRecovery)
     {
         if (auto *selected =
                 this->windows->getMainWindow().getNotebook().getSelectedPage())
@@ -282,9 +284,9 @@ void Application::initialize(Settings &settings, const Modes &modes,
     }
 #endif
 
-    if (!this->args_.isFramelessEmbed)
+    if (!this->args_.isAnyEmbed())
     {
-        this->initNm(modes, paths);
+        this->initNm(this->modes_, paths);
     }
 
     this->twitch->initEventAPIs(this->bttvLiveUpdates.get(),
@@ -306,7 +308,7 @@ int Application::run()
 {
     this->connect();
 
-    if (!this->args_.isFramelessEmbed)
+    if (!this->args_.isAnyEmbed())
     {
         this->windows->getMainWindow().show();
     }

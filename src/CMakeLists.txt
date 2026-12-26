@@ -197,23 +197,61 @@ set(SOURCE_FILES
         controllers/filters/lang/Types.cpp
         controllers/filters/lang/Types.hpp
 
-        controllers/highlights/BadgeHighlightModel.cpp
-        controllers/highlights/BadgeHighlightModel.hpp
-        controllers/highlights/HighlightBadge.cpp
-        controllers/highlights/HighlightBadge.hpp
+        controllers/highlights/ConfigureDialog.cpp
+        controllers/highlights/ConfigureDialog.hpp
         controllers/highlights/HighlightBlacklistModel.cpp
         controllers/highlights/HighlightBlacklistModel.hpp
         controllers/highlights/HighlightCheck.hpp
         controllers/highlights/HighlightController.cpp
         controllers/highlights/HighlightController.hpp
-        controllers/highlights/HighlightModel.cpp
-        controllers/highlights/HighlightModel.hpp
-        controllers/highlights/HighlightPhrase.cpp
-        controllers/highlights/HighlightPhrase.hpp
         controllers/highlights/HighlightResult.cpp
         controllers/highlights/HighlightResult.hpp
-        controllers/highlights/UserHighlightModel.cpp
-        controllers/highlights/UserHighlightModel.hpp
+        controllers/highlights/Legacy.hpp
+        controllers/highlights/Model.cpp
+        controllers/highlights/Model.hpp
+        controllers/highlights/Sounds.cpp
+        controllers/highlights/Sounds.hpp
+        controllers/highlights/types/AnyHighlightForward.hpp
+        controllers/highlights/types/AnyHighlight.hpp
+        controllers/highlights/types/AnnouncementsHighlight.cpp
+        controllers/highlights/types/AnnouncementsHighlight.hpp
+        controllers/highlights/types/AutomodCaughtHighlight.cpp
+        controllers/highlights/types/AutomodCaughtHighlight.hpp
+        controllers/highlights/types/BadgeHighlight.cpp
+        controllers/highlights/types/BadgeHighlight.hpp
+        controllers/highlights/types/ChannelPointsHighlight.cpp
+        controllers/highlights/types/ChannelPointsHighlight.hpp
+        controllers/highlights/types/Common.cpp
+        controllers/highlights/types/Common.hpp
+        controllers/highlights/types/Concepts.hpp
+        controllers/highlights/types/FilterHighlight.cpp
+        controllers/highlights/types/FilterHighlight.hpp
+        controllers/highlights/types/FirstMessageHighlight.cpp
+        controllers/highlights/types/FirstMessageHighlight.hpp
+        controllers/highlights/types/InvalidHighlight.cpp
+        controllers/highlights/types/InvalidHighlight.hpp
+        controllers/highlights/types/LowTrustUserHighlight.cpp
+        controllers/highlights/types/LowTrustUserHighlight.hpp
+        controllers/highlights/types/MessageHighlight.cpp
+        controllers/highlights/types/MessageHighlight.hpp
+        controllers/highlights/types/Outcome.cpp
+        controllers/highlights/types/Outcome.hpp
+        controllers/highlights/types/SubscribedThreadHighlight.cpp
+        controllers/highlights/types/SubscribedThreadHighlight.hpp
+        controllers/highlights/types/SubscriptionsHighlight.cpp
+        controllers/highlights/types/SubscriptionsHighlight.hpp
+        controllers/highlights/types/UncategorizedNotificationHighlight.cpp
+        controllers/highlights/types/UncategorizedNotificationHighlight.hpp
+        controllers/highlights/types/UserHighlight.cpp
+        controllers/highlights/types/UserHighlight.hpp
+        controllers/highlights/types/WatchStreakHighlight.cpp
+        controllers/highlights/types/WatchStreakHighlight.hpp
+        controllers/highlights/types/WhispersHighlight.cpp
+        controllers/highlights/types/WhispersHighlight.hpp
+        controllers/highlights/types/YourMessagesHighlight.cpp
+        controllers/highlights/types/YourMessagesHighlight.hpp
+        controllers/highlights/types/YourUsernameHighlight.cpp
+        controllers/highlights/types/YourUsernameHighlight.hpp
 
         controllers/hotkeys/ActionNames.hpp
         controllers/hotkeys/Hotkey.cpp
@@ -287,6 +325,8 @@ set(SOURCE_FILES
         controllers/plugins/api/Menu.hpp
         controllers/plugins/api/Message.cpp
         controllers/plugins/api/Message.hpp
+        controllers/plugins/api/TwitchAccountRef.cpp
+        controllers/plugins/api/TwitchAccountRef.hpp
         controllers/plugins/api/WebSocket.cpp
         controllers/plugins/api/WebSocket.hpp
         controllers/plugins/api/WindowManager.cpp
@@ -598,6 +638,9 @@ set(SOURCE_FILES
         util/LoadPixmap.hpp
         util/OnceFlag.cpp
         util/OnceFlag.hpp
+        util/QMagicEnum.hpp
+        util/QMagicEnumQJsonValue.hpp
+        util/QMagicEnumTagged.hpp
         util/RapidjsonHelpers.cpp
         util/RapidjsonHelpers.hpp
         util/RapidJsonSerializeQSize.hpp
@@ -653,6 +696,8 @@ set(SOURCE_FILES
         widgets/BaseWindow.hpp
         widgets/ChatterListWidget.cpp
         widgets/ChatterListWidget.hpp
+        widgets/FollowedChannelsWindow.cpp
+        widgets/FollowedChannelsWindow.hpp
         widgets/DraggablePopup.cpp
         widgets/DraggablePopup.hpp
         widgets/FramelessEmbedWindow.cpp
@@ -709,6 +754,8 @@ set(SOURCE_FILES
         widgets/dialogs/EditUserNotesDialog.hpp
         widgets/dialogs/EmotePopup.cpp
         widgets/dialogs/EmotePopup.hpp
+        widgets/dialogs/StreamLinkErrorPopup.cpp
+        widgets/dialogs/StreamLinkErrorPopup.hpp
 
         widgets/dialogs/font/FontDialog.cpp
         widgets/dialogs/font/FontDialog.hpp
@@ -809,6 +856,8 @@ set(SOURCE_FILES
         widgets/helper/SearchPopup.hpp
         widgets/helper/SettingsDialogTab.cpp
         widgets/helper/SettingsDialogTab.hpp
+        widgets/helper/SizedNotebook.cpp
+        widgets/helper/SizedNotebook.hpp
         widgets/helper/SvgWidget.cpp
         widgets/helper/SvgWidget.hpp
         widgets/helper/TableStyles.cpp
@@ -845,6 +894,8 @@ set(SOURCE_FILES
         widgets/settingspages/GeneralPageView.hpp
         widgets/settingspages/HighlightingPage.cpp
         widgets/settingspages/HighlightingPage.hpp
+        widgets/settingspages/HighlightingWidget.cpp
+        widgets/settingspages/HighlightingWidget.hpp
         widgets/settingspages/IgnoresPage.cpp
         widgets/settingspages/IgnoresPage.hpp
         widgets/settingspages/KeyboardSettingsPage.cpp
@@ -874,9 +925,13 @@ set(SOURCE_FILES
         widgets/splits/InputHighlighter.hpp
         widgets/splits/Split.cpp
         widgets/splits/Split.hpp
+        widgets/splits/SplitBanner.cpp
+        widgets/splits/SplitBanner.hpp
         widgets/splits/SplitCommon.hpp
         widgets/splits/SplitContainer.cpp
         widgets/splits/SplitContainer.hpp
+        widgets/splits/SplitContainerNode.cpp
+        widgets/splits/SplitContainerNode.hpp
         widgets/splits/SplitHeader.cpp
         widgets/splits/SplitHeader.hpp
         widgets/splits/SplitInput.cpp
@@ -902,6 +957,43 @@ source_group(TREE ${CMAKE_SOURCE_DIR} FILES ${SOURCE_FILES})
 list(APPEND SOURCE_FILES ${RES_AUTOGEN_FILES})
 
 add_library(${LIBRARY_PROJECT} OBJECT ${SOURCE_FILES})
+
+if (SKIP_LUA_DEFINITIONS_GENERATION)
+    message(STATUS "Skipping lua definition generation")
+else ()
+    message(STATUS "Doing lua definition generation")
+    find_package(Python3 COMPONENTS Interpreter)
+
+    set(outfile "${CMAKE_SOURCE_DIR}/docs/lua-meta/globals.lua")
+    set(outputs "${outfile}")
+    if (FORCE_LUA_DEFINITIONS_GENERATION)
+        # HACK(Mm2PL): Trick make into running our script
+        list(APPEND outputs _fake_output)
+        set(args "--panic-on-error")
+    else()
+        set(args "--no-panic-on-error" "--log=WARN")
+    endif()
+
+    if (Python3_EXECUTABLE)
+        add_custom_command(
+            COMMENT "Generating Lua definitions"
+            DEPENDS "${CMAKE_SOURCE_DIR}/scripts/make_luals_meta.py"
+            DEPFILE "${CMAKE_BINARY_DIR}/docs/plugin-meta.lua.d"
+            COMMAND "${Python3_EXECUTABLE}" "scripts/make_luals_meta.py" --depfile "${CMAKE_BINARY_DIR}/docs/plugin-meta.lua.d" ${args}
+            OUTPUT ${outputs}
+            WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+            VERBATIM
+        )
+        add_custom_target(plugin_definitions ALL DEPENDS "${outfile}")
+        add_dependencies(${LIBRARY_PROJECT} plugin_definitions)
+    else ()
+        if (FORCE_LUA_DEFINITIONS_GENERATION)
+            message(FATAL_ERROR "Missing python3 for lua definition generation")
+        else ()
+            message(STATUS "Generation of LuaLS meta is not supported (use FORCE_LUA_DEFINITIONS_GENERATION=On to get more information)")
+        endif ()
+    endif ()
+endif ()
 
 if (APPLE)
     target_link_libraries(${LIBRARY_PROJECT} PRIVATE
@@ -992,11 +1084,11 @@ endif()
 
 if (CHATTERINO_ALLOW_PRIVATE_QT_API)
     target_link_libraries(${LIBRARY_PROJECT} PUBLIC Qt${MAJOR_QT_VERSION}::GuiPrivate)
-    target_compile_definitions(${LIBRARY_PROJECT} PUBLIC 
+    target_compile_definitions(${LIBRARY_PROJECT} PUBLIC
         CHATTERINO_WITH_PRIVATE_QT_API)
 endif()
 
-# Set the output of TARGET to be 
+# Set the output of TARGET to be
 # - CMAKE_BIN_DIR/lib for libraries
 # - CMAKE_BIN_DIR/bin for BINARIES
 # an additional argument specifies the subdirectory.

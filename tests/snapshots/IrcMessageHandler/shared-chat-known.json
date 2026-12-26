@@ -137,7 +137,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ff00ff00",
+                    "color": "username:#ff00ff00",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -189,11 +189,12 @@
             "loginName": "creativewind",
             "messageText": "Guy",
             "searchText": "creativewind  creativewind: Guy ",
-            "serverReceivedTime": "2024-09-27T00:08:21Z",
+            "timestamp": "2024-09-27T00:08:21Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [
+                "moderator",
                 "staff",
                 "turbo"
             ],

@@ -398,10 +398,14 @@ void SettingsDialog::showDialog(QWidget *parent,
 
 void SettingsDialog::refresh()
 {
-    // Updates tabs.
+    // Refreshes any tab that has already been initialized
     for (auto *tab : this->tabs_)
     {
-        tab->page()->onShow();
+        auto *page = tab->getPage();
+        if (page != nullptr)
+        {
+            page->onShow();
+        }
     }
 }
 
@@ -433,7 +437,7 @@ void SettingsDialog::onOkClicked()
 {
     for (auto *tab : this->tabs_)
     {
-        if (auto *page = tab->pageIfLoaded())
+        if (auto *page = tab->getPage())
         {
             page->onSettingsDialogAccepted();
         }
@@ -453,7 +457,7 @@ void SettingsDialog::onCancelClicked()
 {
     for (auto *tab : this->tabs_)
     {
-        if (auto *page = tab->pageIfLoaded())
+        if (auto *page = tab->getPage())
         {
             page->onSettingsDialogRejected();
         }

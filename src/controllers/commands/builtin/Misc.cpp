@@ -6,7 +6,6 @@
 
 #include "Application.hpp"
 #include "common/Channel.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "controllers/userdata/UserDataController.hpp"
 #include "providers/twitch/api/Helix.hpp"
@@ -258,7 +257,7 @@ QString marker(const CommandContext &ctx)
     }
 
     // Avoid Helix calls without Client ID and/or OAuth Token
-    if (getApp()->getAccounts()->twitch.getCurrent()->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You need to be logged in to create stream markers!");

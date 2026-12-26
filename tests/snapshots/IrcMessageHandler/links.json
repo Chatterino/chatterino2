@@ -59,7 +59,7 @@
                     "type": "TwitchModerationElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -228,7 +228,7 @@
             "loginName": "nerixyz",
             "messageText": "https://chatterino.com (chatterino.com chatterino.com) (chatterino.com)",
             "searchText": "nerixyz  nerixyz: https://chatterino.com (chatterino.com chatterino.com) (chatterino.com) ",
-            "serverReceivedTime": "2024-09-18T16:54:51Z",
+            "timestamp": "2024-09-18T16:54:51Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "27"

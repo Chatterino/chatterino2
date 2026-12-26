@@ -98,7 +98,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ff9da364",
+                    "color": "username:#ff9da364",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -157,7 +157,7 @@
             "loginName": "matrhs",
             "messageText": "Title: Beating the record. but who is recordingLOL",
             "searchText": "matrhs  matrhs: Title: Beating the record. but who is recordingLOL ",
-            "serverReceivedTime": "2023-06-28T16:43:51Z",
+            "timestamp": "2023-06-28T16:43:51Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
                 "predictions": "Day\\s53/53\\sforsenSmug",
