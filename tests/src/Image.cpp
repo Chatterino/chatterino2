@@ -15,6 +15,7 @@
 #include <QColor>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFile>
 #include <QImage>
 #include <QImageReader>
 #include <QTemporaryFile>
@@ -28,38 +29,6 @@ using namespace chatterino;
 using namespace std::chrono_literals;
 
 namespace {
-
-constexpr auto GIF_1X1_HEADER_HEX = "47494638396101000100800000ff00000000ff";
-constexpr auto GIF_1024X1024_HEADER_HEX =
-    "47494638396100040004800000ff00000000ff";
-constexpr auto GIF_INFINITE_LOOP_HEX = "21ff0b4e45545343415045322e300301000000";
-constexpr auto GIF_RED_20MS_FRAME_HEX =
-    "21f90400020000002c0000000001000100000202440100";
-constexpr auto GIF_BLUE_60MS_FRAME_HEX =
-    "21f90400060000002c00000000010001000002024c0100";
-constexpr char GIF_TRAILER = '\x3b';
-
-constexpr auto TRANSPARENT_GIF_HEX =
-    "47494638396101000100800000ff00000000ff"
-    "21f90401020000002c00000000010001000002024401003b";
-
-// Red for 5 ms, blue for 5 ms, then green for 1000 ms.
-constexpr auto SHORT_FRAME_WEBP_HEX =
-    "52494646b400000057454250565038580a00000002000000000000000000"
-    "414e494d06000000000000000000414e4d46280000000000000000000000"
-    "00000000050000025650384c0f0000002f000000000710fd8ffe0722a2ff0100"
-    "414e4d4628000000000000000000000000000000050000005650384c0f000000"
-    "2f000000000710d1fffe0722a2ff0100"
-    "414e4d4628000000000000000000000000000000e80300025650384c0f000000"
-    "2f0000000007d0ff88fe0722a2ff0100";
-
-// Two 1x1 WebP frames with no delays, red then blue
-constexpr auto ZERO_DELAY_WEBP_HEX =
-    "524946468400000057454250565038580a00000002000000000000000000"
-    "414e494d06000000000000000000414e4d46280000000000000000000000"
-    "00000000000000025650384c0f0000002f000000000710fd8ffe0722a2ff0100"
-    "414e4d4628000000000000000000000000000000000000005650384c0f000000"
-    "2f000000000710d1fffe0722a2ff0100";
 
 class MockApplication : public mock::BaseApplication
 {
@@ -84,18 +53,15 @@ public:
                           this->theme, this->fonts};
 };
 
-QByteArray makeGifAnimation(bool loop)
+QByteArray readImage(const QString &path)
 {
-    // Two one-pixel GIF frames: red for 20 ms, then blue for 60 ms.
-    auto data = QByteArray::fromHex(GIF_1X1_HEADER_HEX);
-    if (loop)
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
     {
-        data += QByteArray::fromHex(GIF_INFINITE_LOOP_HEX);
+        ADD_FAILURE() << "Couldn't open " << path.toStdString();
+        return {};
     }
-    data += QByteArray::fromHex(GIF_RED_20MS_FRAME_HEX);
-    data += QByteArray::fromHex(GIF_BLUE_60MS_FRAME_HEX);
-    data += GIF_TRAILER;
-    return data;
+    return file.readAll();
 }
 
 bool hasColor(const detail::Frames &frames, QColor color)
@@ -145,14 +111,14 @@ TEST(Image, DynamicFramesLoopAndKeepSize)
 {
     // A GIF with the loop extension returns to the first frame.
     MockApplication app;
-    detail::Frames frames(makeGifAnimation(true));
+    detail::Frames frames(readImage(":/loop.gif"));
     ASSERT_FALSE(frames.empty());
     ASSERT_TRUE(frames.animated());
     ASSERT_TRUE(hasColor(frames, Qt::red));
     auto &timer = *app.emotes.getGIFTimer();
     ASSERT_TRUE(advanceTo(frames, timer, Qt::blue));
     // The size is still available after advancing past the first frame.
-    EXPECT_EQ(frames.frameSize(), QSize(1, 1));
+    EXPECT_EQ(frames.frameSize(), QSize(32, 32));
     EXPECT_TRUE(advanceTo(frames, timer, Qt::red));
 }
 
@@ -160,7 +126,7 @@ TEST(Image, DynamicFramesRespectFiniteLoopCount)
 {
     // A GIF with no loop extension stops on its last frame.
     MockApplication app;
-    detail::Frames frames(makeGifAnimation(false));
+    detail::Frames frames(readImage(":/once.gif"));
     auto &timer = *app.emotes.getGIFTimer();
     ASSERT_TRUE(advanceTo(frames, timer, Qt::blue));
     // Wait past the last frame's 60 ms duration.
@@ -176,7 +142,7 @@ TEST(Image, DynamicFramesNeedSharedTimerTicks)
 {
     // Dynamic frames do not advance without ticks from Chatterino's GIF timer.
     MockApplication app;
-    detail::Frames frames(makeGifAnimation(true));
+    detail::Frames frames(readImage(":/loop.gif"));
     frames.onPaint(std::chrono::steady_clock::now());
     QEventLoop loop;
     QTimer::singleShot(100ms, &loop, &QEventLoop::quit);
@@ -188,7 +154,7 @@ TEST(Image, DynamicFramesPauseOffScreenAndResume)
 {
     // Dynamic frames pause when they have not been painted for over 1 second.
     MockApplication app;
-    detail::Frames frames(makeGifAnimation(true));
+    detail::Frames frames(readImage(":/loop.gif"));
     auto &timer = *app.emotes.getGIFTimer();
     ASSERT_TRUE(advanceTo(frames, timer, Qt::blue));
     QThread::msleep(1100);
@@ -205,7 +171,7 @@ TEST(Image, DynamicFramesClearAndDestructionDisconnect)
     MockApplication app;
     auto &timer = *app.emotes.getGIFTimer();
     {
-        detail::Frames frames(makeGifAnimation(true));
+        detail::Frames frames(readImage(":/loop.gif"));
         frames.onPaint(std::chrono::steady_clock::now());
         frames.clear();
         EXPECT_TRUE(frames.empty());
@@ -216,7 +182,7 @@ TEST(Image, DynamicFramesClearAndDestructionDisconnect)
         frames.clear();
     }
     {
-        detail::Frames frames(makeGifAnimation(true));
+        detail::Frames frames(readImage(":/loop.gif"));
         frames.onPaint(std::chrono::steady_clock::now());
     }
     timer.signal.invoke();
@@ -236,7 +202,7 @@ TEST(Image, DynamicFramesPreserveTransparency)
 {
     // Transparency survives decoding.
     MockApplication app;
-    detail::Frames frames(QByteArray::fromHex(TRANSPARENT_GIF_HEX));
+    detail::Frames frames(readImage(":/transparent.gif"));
     ASSERT_FALSE(frames.empty());
     EXPECT_FALSE(frames.animated());
     const auto pixmap = frames.current().value_or(QPixmap{});
@@ -250,7 +216,7 @@ TEST(Image, DynamicFramesExpirationAndReload)
     ImageApplication app;
     QTemporaryFile file;
     ASSERT_TRUE(file.open());
-    const auto data = makeGifAnimation(false);
+    const auto data = readImage(":/once.gif");
     ASSERT_EQ(file.write(data), data.size());
     file.close();
 
@@ -296,7 +262,7 @@ TEST(Image, DynamicFramesUseAnimationSettings)
     const bool originalFocus = app.settings.animationsWhenFocused;
     app.settings.animateEmotes = true;
     app.settings.animationsWhenFocused = true;
-    detail::Frames frames(makeGifAnimation(false));
+    detail::Frames frames(readImage(":/once.gif"));
     auto *timer = app.emotes.getGIFTimer();
     timer->initialize();
     frames.onPaint(std::chrono::steady_clock::now());
@@ -332,7 +298,7 @@ TEST(Image, DynamicFramesAdvanceThroughShortFrames)
         GTEST_SKIP() << "Qt WebP plugin is unavailable";
     }
     MockApplication app;
-    detail::Frames frames(QByteArray::fromHex(SHORT_FRAME_WEBP_HEX));
+    detail::Frames frames(readImage(":/short-frames.webp"));
     ASSERT_FALSE(frames.empty());
     ASSERT_TRUE(frames.animated());
     ASSERT_TRUE(hasColor(frames, Qt::red));
@@ -351,13 +317,7 @@ TEST(Image, DynamicFramesLoadBeyondCombinedFrameMemoryLimit)
     // provided that each decoded frame and the file itself are within their limits.
     ImageApplication app;
     // Six 1024x1024 canvases occupy 24 MiB when every frame is cached.
-    auto data = QByteArray::fromHex(GIF_1024X1024_HEADER_HEX);
-    const auto frame = QByteArray::fromHex(GIF_RED_20MS_FRAME_HEX);
-    for (int i = 0; i < 6; ++i)
-    {
-        data += frame;
-    }
-    data += GIF_TRAILER;
+    auto data = readImage(":/large-canvas.gif");
 
     QBuffer buffer(&data);
     QImageReader reader(&buffer, "gif");
@@ -406,7 +366,7 @@ TEST(Image, ZeroDelayWebpAdvancesOnNextTick)
         GTEST_SKIP() << "Qt WebP plugin is unavailable";
     }
     MockApplication app;
-    detail::Frames frames(QByteArray::fromHex(ZERO_DELAY_WEBP_HEX));
+    detail::Frames frames(readImage(":/zero-delay.webp"));
     ASSERT_TRUE(hasColor(frames, Qt::red));
     ASSERT_TRUE(frames.animated());
     frames.onPaint(std::chrono::steady_clock::now());

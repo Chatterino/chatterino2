@@ -1,5 +1,11 @@
 <RCC>
   <qresource prefix="/">
     <file>001-mimeapps.list</file>
+    <file>large-canvas.gif</file>
+    <file>loop.gif</file>
+    <file>once.gif</file>
+    <file>short-frames.webp</file>
+    <file>transparent.gif</file>
+    <file>zero-delay.webp</file>
   </qresource>
 </RCC>
