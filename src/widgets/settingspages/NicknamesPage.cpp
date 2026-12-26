@@ -6,6 +6,7 @@
 
 #include "Application.hpp"
 #include "controllers/accounts/AccountController.hpp"
+#include "controllers/nicknames/AccountNicknamesModel.hpp"
 #include "controllers/nicknames/Nickname.hpp"
 #include "controllers/nicknames/NicknamesModel.hpp"
 #include "controllers/userdata/UserDataController.hpp"
@@ -14,184 +15,81 @@
 #include "singletons/Settings.hpp"
 #include "util/LayoutCreator.hpp"
 #include "widgets/helper/EditableModelView.hpp"
-#include "widgets/helper/SvgWidget.hpp"
 
-#include <QApplication>
-#include <QCheckBox>
 #include <QComboBox>
 #include <QDialog>
 #include <QDialogButtonBox>
 #include <QFormLayout>
-#include <QHBoxLayout>
 #include <QHeaderView>
 #include <QLabel>
 #include <QLineEdit>
-#include <QPalette>
-#include <QPersistentModelIndex>
 #include <QPointer>
 #include <QPushButton>
-#include <QStackedWidget>
+#include <QSet>
+#include <QStyledItemDelegate>
 #include <QTableView>
-#include <QTimer>
+#include <QTabWidget>
 
-#include <functional>
+#include <array>
 #include <utility>
-#include <vector>
 
 namespace {
 
 using namespace chatterino;
 
-class NicknameDialog : public QDialog
+class UsernameDelegate : public QStyledItemDelegate
 {
 public:
-    NicknameDialog(QWidget *parent,
-                   std::function<void(const NicknameEntry &)> save,
-                   const std::optional<NicknameEntry> &existing = {},
-                   bool lookupByUserID = false)
-        : QDialog(parent)
-        , save_(std::move(save))
-        , existing_(existing)
-        , type_(new QComboBox(this))
-        , form_(new QFormLayout)
-        , accountLookupLabel_(new QWidget(this))
-        , lookupType_(new QComboBox(this))
-        , accountLookupInfo_(new SvgWidget(this))
-        , userLabel_(new QLabel(this))
-        , user_(new QStackedWidget(this))
-        , twitchUsername_(new QLineEdit(this))
-        , userID_(new QLineEdit(this))
-        , username_(new QLineEdit(this))
-        , pattern_(new QLineEdit(this))
-        , nickname_(new QLineEdit(this))
-        , caseSensitive_(new QCheckBox("Case-sensitive", this))
-        , error_(new QLabel(this))
-        , buttons_(new QDialogButtonBox(
-              QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this))
+    using QStyledItemDelegate::QStyledItemDelegate;
+    QSet<int> overlaps;
+
+protected:
+    void initStyleOption(QStyleOptionViewItem *option,
+                         const QModelIndex &index) const override
     {
-        this->setWindowTitle(existing ? "Edit nickname" : "Add nickname");
-        this->setMinimumWidth(360);
-        auto *layout = new QVBoxLayout(this);
-        this->type_->addItem(
-            "Twitch account",
-            static_cast<int>(NicknameEntryType::TwitchAccount));
-        this->type_->addItem("Username (legacy)",
-                             static_cast<int>(NicknameEntryType::Username));
-        this->type_->addItem("Regex",
-                             static_cast<int>(NicknameEntryType::Regex));
-        this->form_->addRow("Match on:", this->type_);
+        QStyledItemDelegate::initStyleOption(option, index);
+        if (this->overlaps.contains(index.row()))
+        {
+            option->palette.setBrush(QPalette::Text,
+                                     option->palette.brush(QPalette::Link));
+        }
+    }
+};
 
+class AddAccountNicknameDialog : public QDialog
+{
+public:
+    AddAccountNicknameDialog(QWidget *parent, AccountNicknamesModel *model)
+        : QDialog(parent)
+        , model_(model)
+    {
+        this->setWindowTitle("Add nickname");
+        auto *form = new QFormLayout(this);
         this->lookupType_->addItems({"Username", "User ID"});
-        this->accountLookupInfo_->load(QStringLiteral(":/settings/hint.svg"));
-        this->accountLookupInfo_->setToolTip(
-            "This only controls how the account is found. The saved entry "
-            "always uses its User ID.");
-        const auto infoHeight = this->lookupType_->sizeHint().height();
-        this->accountLookupInfo_->setFixedSize(infoHeight / 2, infoHeight);
-        auto *accountLookupLabelLayout =
-            new QHBoxLayout(this->accountLookupLabel_);
-        accountLookupLabelLayout->setContentsMargins(0, 0, 0, 0);
-        accountLookupLabelLayout->addWidget(
-            new QLabel("Find account by:", this->accountLookupLabel_));
-        accountLookupLabelLayout->addWidget(this->accountLookupInfo_);
-        this->user_->addWidget(this->twitchUsername_);
-        this->user_->addWidget(this->userID_);
-        this->user_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-        this->user_->setFixedHeight(this->twitchUsername_->sizeHint().height());
-        this->form_->addRow(this->accountLookupLabel_, this->lookupType_);
-        this->form_->addRow(this->userLabel_, this->user_);
-        this->form_->addRow("Username:", this->username_);
-        this->form_->addRow("Pattern:", this->pattern_);
-        this->form_->addRow("Nickname:", this->nickname_);
-        this->form_->addRow(this->caseSensitive_);
-        layout->addLayout(this->form_);
-
+        form->addRow(this->lookupType_, this->user_);
+        form->addRow("Nickname:", this->nickname_);
         this->error_->setWordWrap(true);
-        this->error_->setVisible(false);
-        layout->addWidget(this->error_);
-        layout->addWidget(this->buttons_);
-
+        this->error_->hide();
+        form->addRow(this->error_);
+        form->addRow(this->buttons_);
         QObject::connect(this->buttons_, &QDialogButtonBox::accepted, this,
-                         [this] {
-                             this->save();
-                         });
+                         &AddAccountNicknameDialog::save);
         QObject::connect(this->buttons_, &QDialogButtonBox::rejected, this,
                          &QDialog::reject);
-        QObject::connect(this->lookupType_, &QComboBox::currentIndexChanged,
-                         this, [this](int index) {
-                             this->user_->setCurrentIndex(index);
-                             this->userLabel_->setText(index == 0 ? "Username:"
-                                                                  : "User ID:");
-                         });
-        QObject::connect(this->type_, &QComboBox::currentIndexChanged, this,
-                         [this] {
-                             this->updateTypeFields();
-                         });
-
-        if (existing)
-        {
-            this->type_->setCurrentIndex(
-                this->type_->findData(static_cast<int>(existing->type)));
-            if (existing->type == NicknameEntryType::TwitchAccount)
-            {
-                this->twitchUsername_->setText(existing->username);
-                this->userID_->setText(existing->userID);
-            }
-            else if (existing->type == NicknameEntryType::Username)
-            {
-                this->username_->setText(existing->username);
-            }
-            else
-            {
-                this->pattern_->setText(existing->username);
-            }
-            this->nickname_->setText(existing->nickname);
-            this->caseSensitive_->setChecked(existing->caseSensitive);
-        }
-        this->lookupType_->setCurrentIndex(lookupByUserID ? 1 : 0);
-        this->user_->setCurrentIndex(this->lookupType_->currentIndex());
-        this->userLabel_->setText(lookupByUserID ? "User ID:" : "Username:");
-        this->updateTypeFields();
+        this->user_->setFocus();
     }
 
 private:
     void save()
     {
-        const auto type = this->currentType();
-        const auto nickname = type == NicknameEntryType::Regex
-                                  ? this->nickname_->text()
-                                  : this->nickname_->text().trimmed();
-        if (type != NicknameEntryType::Regex && nickname.isEmpty())
+        const auto nickname = this->nickname_->text().trimmed();
+        if (nickname.isEmpty())
         {
             this->showError("Enter a nickname.");
             return;
         }
-
-        if (type != NicknameEntryType::TwitchAccount)
-        {
-            const auto value = type == NicknameEntryType::Username
-                                   ? this->username_->text().trimmed()
-                                   : this->pattern_->text().trimmed();
-            if (value.isEmpty())
-            {
-                this->showError(type == NicknameEntryType::Username
-                                    ? "Enter a username."
-                                    : "Enter a pattern.");
-                return;
-            }
-            this->save_({
-                .type = type,
-                .username = value,
-                .nickname = nickname,
-                .caseSensitive = this->caseSensitive_->isChecked(),
-            });
-            this->accept();
-            return;
-        }
-
         const bool lookupByUserID = this->lookupType_->currentIndex() == 1;
-        auto user = lookupByUserID ? this->userID_->text().trimmed()
-                                   : this->twitchUsername_->text().trimmed();
+        auto user = this->user_->text().trimmed();
         if (!lookupByUserID && user.startsWith('@'))
         {
             user.remove(0, 1);
@@ -200,18 +98,6 @@ private:
         {
             this->showError(lookupByUserID ? "Enter a User ID."
                                            : "Enter a username.");
-            return;
-        }
-        if (this->existing_ &&
-            this->existing_->type == NicknameEntryType::TwitchAccount &&
-            ((lookupByUserID && user == this->existing_->userID) ||
-             (!lookupByUserID && user.compare(this->existing_->username,
-                                              Qt::CaseInsensitive) == 0)))
-        {
-            auto replacement = *this->existing_;
-            replacement.nickname = nickname;
-            this->save_(replacement);
-            this->accept();
             return;
         }
         if (getApp()->getAccounts()->twitch.getCurrent()->isAnon())
@@ -223,18 +109,14 @@ private:
 
         this->setLookupPending(true);
         this->error_->setVisible(false);
-        const QPointer<NicknameDialog> self(this);
+        const QPointer<AddAccountNicknameDialog> self(this);
         const auto success = [self, nickname](const HelixUser &resolved) {
-            if (self == nullptr)
+            if (self == nullptr || !self->isVisible())
             {
                 return;
             }
-            self->save_({
-                .type = NicknameEntryType::TwitchAccount,
-                .username = resolved.login,
-                .userID = resolved.id,
-                .nickname = nickname,
-            });
+            self->model_->setAccountNickname(resolved.id, resolved.login,
+                                             nickname);
             self->accept();
         };
         const auto failure = [self] {
@@ -263,207 +145,63 @@ private:
     void setLookupPending(bool pending)
     {
         const bool enabled = !pending;
-        this->type_->setEnabled(enabled);
         this->lookupType_->setEnabled(enabled);
         this->user_->setEnabled(enabled);
-        this->username_->setEnabled(enabled);
-        this->pattern_->setEnabled(enabled);
         this->nickname_->setEnabled(enabled);
-        this->caseSensitive_->setEnabled(enabled);
         this->buttons_->button(QDialogButtonBox::Ok)->setEnabled(enabled);
     }
 
-    NicknameEntryType currentType() const
-    {
-        return static_cast<NicknameEntryType>(
-            this->type_->currentData().toInt());
-    }
-
-    void updateTypeFields()
-    {
-        const auto type = this->currentType();
-        const bool twitchUser = type == NicknameEntryType::TwitchAccount;
-        this->form_->setRowVisible(this->lookupType_, twitchUser);
-        this->form_->setRowVisible(this->user_, twitchUser);
-        this->form_->setRowVisible(this->username_,
-                                   type == NicknameEntryType::Username);
-        this->form_->setRowVisible(this->pattern_,
-                                   type == NicknameEntryType::Regex);
-        this->form_->setRowVisible(this->caseSensitive_, !twitchUser);
-        this->adjustSize();
-    }
-
-    std::function<void(const NicknameEntry &)> save_;
-    std::optional<NicknameEntry> existing_;
-    QComboBox *type_{};
-    QFormLayout *form_{};
-    QWidget *accountLookupLabel_{};
-    QComboBox *lookupType_{};
-    SvgWidget *accountLookupInfo_{};
-    QLabel *userLabel_{};
-    QStackedWidget *user_{};
-    QLineEdit *twitchUsername_{};
-    QLineEdit *userID_{};
-    QLineEdit *username_{};
-    QLineEdit *pattern_{};
-    QLineEdit *nickname_{};
-    QCheckBox *caseSensitive_{};
-    QLabel *error_{};
-    QDialogButtonBox *buttons_{};
+    AccountNicknamesModel *model_;
+    QComboBox *lookupType_ = new QComboBox(this);
+    QLineEdit *user_ = new QLineEdit(this);
+    QLineEdit *nickname_ = new QLineEdit(this);
+    QLabel *error_ = new QLabel(this);
+    QDialogButtonBox *buttons_ = new QDialogButtonBox(
+        QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
 };
 
-Nickname toLegacyNickname(const NicknameEntry &entry)
+void checkNicknameDuplicates(QTableView *ruleTable, QTableView *accountTable,
+                             UsernameDelegate *ruleNames,
+                             UsernameDelegate *accountNames, QLabel *warning)
 {
-    return {entry.username, entry.nickname,
-            entry.type == NicknameEntryType::Regex, entry.caseSensitive};
-}
-
-void addNickname(const NicknameEntry &entry, NicknamesModel *model)
-{
-    if (entry.type == NicknameEntryType::TwitchAccount)
+    ruleNames->overlaps.clear();
+    accountNames->overlaps.clear();
+    const auto &entries = getSettings()->nicknames.raw();
+    for (int row = 0; std::cmp_less(row, entries.size()); ++row)
     {
-        model->setAccountNickname(entry.userID, entry.username, entry.nickname);
-        return;
-    }
-    getSettings()->nicknames.append(toLegacyNickname(entry));
-}
-
-void replaceNickname(const QPersistentModelIndex &index, NicknamesModel *model,
-                     const NicknameEntry &replacement)
-{
-    if (!index.isValid())
-    {
-        return;
-    }
-
-    const auto previous = model->entryAt(index.row());
-    if (!previous)
-    {
-        return;
-    }
-
-    if (replacement.type == NicknameEntryType::TwitchAccount)
-    {
-        model->setAccountNickname(replacement.userID, replacement.username,
-                                  replacement.nickname);
-        if (previous->type != NicknameEntryType::TwitchAccount)
-        {
-            getSettings()->nicknames.removeAt(index.row());
-        }
-        else if (previous->userID != replacement.userID)
-        {
-            model->setAccountNickname(previous->userID, previous->username, {});
-        }
-        return;
-    }
-
-    const auto nickname = toLegacyNickname(replacement);
-    if (previous->type == NicknameEntryType::TwitchAccount)
-    {
-        getSettings()->nicknames.append(nickname);
-        model->setAccountNickname(previous->userID, previous->username, {});
-    }
-    else
-    {
-        const auto row = index.row();
-        getSettings()->nicknames.removeAt(row);
-        getSettings()->nicknames.insert(nickname, row);
-    }
-}
-
-void checkNicknameDuplicates(EditableModelView *view, NicknamesModel *model,
-                             QLabel *duplicateWarning)
-{
-    struct UsernameEntry {
-        QString username;
-        int row;
-        bool caseSensitive;
-        bool twitchUser;
-    };
-    std::vector<UsernameEntry> usernames;
-    std::vector<bool> duplicateUsernames(model->rowCount(QModelIndex{}), false);
-    const auto warningColor =
-        view->getTableView()->palette().color(QPalette::Link);
-    const auto disabledColor =
-        QApplication::palette().color(QPalette::Disabled, QPalette::Text);
-
-    for (int row = 0; row < model->rowCount(QModelIndex{}); ++row)
-    {
-        const auto entry = model->entryAt(row);
-        if (!entry)
+        const auto &rule = entries[static_cast<size_t>(row)];
+        if (rule.isRegex() || rule.name().isEmpty())
         {
             continue;
         }
-        model->getItem(row, 1)->setData(
-            entry->type == NicknameEntryType::TwitchAccount ? disabledColor
-                                                            : QVariant{},
-            Qt::ForegroundRole);
-        model->getItem(row, 2)->setData(
-            entry->type == NicknameEntryType::TwitchAccount ? disabledColor
-                                                            : QVariant{},
-            Qt::ForegroundRole);
-
-        if (entry->type == NicknameEntryType::TwitchAccount)
+        for (int i = 0; i < row; ++i)
         {
-            if (!entry->username.isEmpty())
-            {
-                usernames.push_back({
-                    .username = entry->username,
-                    .row = row,
-                    .caseSensitive = false,
-                    .twitchUser = true,
-                });
-            }
-        }
-        else if (entry->type == NicknameEntryType::Username)
-        {
-            const auto username = entry->username.trimmed();
-            if (username.isEmpty())
-            {
-                continue;
-            }
-            usernames.push_back({
-                .username = username,
-                .row = row,
-                .caseSensitive = entry->caseSensitive,
-                .twitchUser = false,
-            });
-        }
-    }
-
-    bool foundDuplicate = false;
-    for (size_t i = 0; i < usernames.size(); ++i)
-    {
-        for (size_t j = i + 1; j < usernames.size(); ++j)
-        {
-            if (usernames[i].twitchUser && usernames[j].twitchUser)
-            {
-                continue;
-            }
+            const auto &other = entries[static_cast<size_t>(i)];
             const auto sensitivity =
-                usernames[i].caseSensitive && usernames[j].caseSensitive
+                rule.isCaseSensitive() && other.isCaseSensitive()
                     ? Qt::CaseSensitive
                     : Qt::CaseInsensitive;
-            if (usernames[i].username.compare(usernames[j].username,
-                                              sensitivity) == 0)
+            if (!other.isRegex() &&
+                rule.name().compare(other.name(), sensitivity) == 0)
             {
-                duplicateUsernames[usernames[i].row] = true;
-                duplicateUsernames[usernames[j].row] = true;
+                ruleNames->overlaps.insert(i);
+                ruleNames->overlaps.insert(row);
+            }
+        }
+        for (int i = 0; i < accountTable->model()->rowCount(); ++i)
+        {
+            const auto name =
+                accountTable->model()->index(i, 0).data().toString();
+            if (rule.name().compare(name, Qt::CaseInsensitive) == 0)
+            {
+                ruleNames->overlaps.insert(row);
+                accountNames->overlaps.insert(i);
             }
         }
     }
-    for (size_t row = 0; row < duplicateUsernames.size(); ++row)
-    {
-        if (duplicateUsernames[row])
-        {
-            foundDuplicate = true;
-            model->getItem(static_cast<int>(row), 1)
-                ->setData(warningColor, Qt::ForegroundRole);
-        }
-    }
-
-    duplicateWarning->setVisible(foundDuplicate);
-    view->getTableView()->viewport()->update();
+    warning->setVisible(!ruleNames->overlaps.isEmpty());
+    ruleTable->viewport()->update();
+    accountTable->viewport()->update();
 }
 
 }  // namespace
@@ -472,7 +210,7 @@ namespace chatterino {
 
 NicknamesPage::NicknamesPage()
 {
-    this->rememberLegacyNicknames();
+    this->snapshotNicknames();
     this->managedConnections_.managedConnect(
         getSettings()->nicknames.itemInserted, [this](const auto &) {
             this->legacyNicknamesChanged_ = true;
@@ -490,130 +228,125 @@ NicknamesPage::NicknamesPage()
         "filters."
         "\nWith those features you will still need to use the user's original "
         "name.");
-    layout.emplace<QLabel>(
-        "Twitch account entries match by User ID. Legacy username and regex "
-        "entries match by name."
-        "\nTwitch account entries cannot be reordered.");
-
-    auto *model = new NicknamesModel(getApp()->getUserData(), nullptr,
-                                     [this](const QString &userID) {
-                                         this->rememberAccountNickname(userID);
-                                     });
-    model->initialize(&getSettings()->nicknames);
-    auto *view = layout.emplace<EditableModelView>(model).getElement();
-    this->view_ = view;
-    view->setTitles({"Match on", "Username / pattern", "User ID", "Nickname",
-                     "Case-sensitive"});
-    view->getTableView()->setDragDropMode(QAbstractItemView::NoDragDrop);
-    auto *header = view->getTableView()->horizontalHeader();
-    header->setSectionResizeMode(QHeaderView::ResizeToContents);
-    header->setSectionResizeMode(1, QHeaderView::Stretch);
-    header->setSectionResizeMode(3, QHeaderView::Stretch);
-    QObject::connect(model, &QAbstractItemModel::rowsInserted, view,
-                     [table = view->getTableView()] {
-                         // ResizeToContents can retain widths calculated for
-                         // the empty table, so recalculate the content-sized
-                         // columns after rows are inserted.
-                         QTimer::singleShot(0, table, [table] {
-                             table->resizeColumnToContents(0);
-                             table->resizeColumnToContents(2);
-                             table->resizeColumnToContents(4);
-                         });
-                     });
-    view->addRegexHelpLink();
-
-    auto *duplicateWarning =
+    auto *warning =
         layout
-            .emplace<QLabel>("There are overlapping nickname entries. Only "
-                             "the first matching entry will be used.")
+            .emplace<QLabel>("There are overlapping nickname entries. Only the "
+                             "first matching entry will be used.")
             .getElement();
-    auto warningPalette = duplicateWarning->palette();
-    warningPalette.setColor(
-        QPalette::WindowText,
-        view->getTableView()->palette().color(QPalette::Link));
-    duplicateWarning->setPalette(warningPalette);
-    duplicateWarning->setWordWrap(true);
+    warning->setWordWrap(true);
+    auto tabs = layout.emplace<QTabWidget>();
+    this->tabs_ = tabs.getElement();
+    this->addAccountsTab();
+    this->addRulesTab();
 
-    const auto checkDuplicates = [view, model, duplicateWarning] {
-        checkNicknameDuplicates(view, model, duplicateWarning);
+    auto *accountTable = this->accounts_->getTableView();
+    auto *ruleTable = this->rules_->getTableView();
+    auto *ruleNames = new UsernameDelegate(ruleTable);
+    auto *accountNames = new UsernameDelegate(accountTable);
+    ruleTable->setItemDelegateForColumn(0, ruleNames);
+    accountTable->setItemDelegateForColumn(0, accountNames);
+    const auto checkDuplicates = [ruleTable, accountTable, ruleNames,
+                                  accountNames, warning] {
+        checkNicknameDuplicates(ruleTable, accountTable, ruleNames,
+                                accountNames, warning);
     };
-    QObject::connect(model, &QAbstractItemModel::rowsInserted, this,
-                     checkDuplicates);
-    QObject::connect(model, &QAbstractItemModel::rowsRemoved, this,
-                     checkDuplicates);
-    QObject::connect(model, &QAbstractItemModel::dataChanged, this,
-                     checkDuplicates);
+    for (auto *source : {accountTable->model(), ruleTable->model()})
+    {
+        QObject::connect(source, &QAbstractItemModel::rowsInserted, this,
+                         checkDuplicates);
+        QObject::connect(source, &QAbstractItemModel::rowsRemoved, this,
+                         checkDuplicates);
+        QObject::connect(source, &QAbstractItemModel::rowsMoved, this,
+                         checkDuplicates);
+        QObject::connect(source, &QAbstractItemModel::dataChanged, this,
+                         checkDuplicates);
+    }
     checkDuplicates();
+}
 
-    std::ignore = view->addButtonPressed.connect([this, model] {
-        auto *dialog =
-            new NicknameDialog(this, [model](const NicknameEntry &entry) {
-                addNickname(entry, model);
-            });
+void NicknamesPage::addAccountsTab()
+{
+    auto accounts = LayoutCreator{this->tabs_}.appendTab(new QVBoxLayout,
+                                                         "By user ID");
+    auto *model = new AccountNicknamesModel(
+        getApp()->getUserData(), [this](const QString &id) {
+            this->rememberAccountNickname(id);
+        });
+    this->accounts_ =
+        accounts.emplace<EditableModelView>(model, false).getElement();
+    auto *table = this->accounts_->getTableView();
+    table->setDragDropMode(QAbstractItemView::NoDragDrop);
+    table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
+    std::ignore = this->accounts_->addButtonPressed.connect([this, model] {
+        auto *dialog = new AddAccountNicknameDialog(this, model);
+        dialog->setWindowModality(Qt::WindowModal);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->open();
     });
-    QObject::connect(
-        view->getTableView(), &QTableView::doubleClicked, this,
-        [this, model](const QModelIndex &index) {
-            const auto existing = model->entryAt(index.row());
-            if (!existing)
-            {
-                return;
-            }
-            const bool accountColumn =
-                existing->type == NicknameEntryType::TwitchAccount &&
-                (index.column() == 1 || index.column() == 2);
-            if (index.column() != 0 && !accountColumn)
-            {
-                return;
-            }
-            const QPersistentModelIndex persistentIndex =
-                model->index(index.row(), 0);
-            auto *dialog = new NicknameDialog(
-                this,
-                [persistentIndex, model](const NicknameEntry &replacement) {
-                    replaceNickname(persistentIndex, model, replacement);
-                },
-                existing, index.column() == 2);
-            dialog->setAttribute(Qt::WA_DeleteOnClose);
-            dialog->open();
-        });
+}
+
+void NicknamesPage::addRulesTab()
+{
+    auto rules = LayoutCreator{this->tabs_}.appendTab(new QVBoxLayout,
+                                                      "By username");
+    rules.emplace<QLabel>("Username and regex matches take precedence over "
+                          "Twitch account nicknames.");
+    this->rules_ = rules
+                       .emplace<EditableModelView>(
+                           (new NicknamesModel(nullptr))
+                               ->initialized(&getSettings()->nicknames))
+                       .getElement();
+    this->rules_->setTitles(
+        {"Username", "Nickname", "Enable regex", "Case-sensitive"});
+    this->rules_->addRegexHelpLink();
+    auto *header = this->rules_->getTableView()->horizontalHeader();
+    header->setSectionResizeMode(QHeaderView::ResizeToContents);
+    header->setSectionResizeMode(0, QHeaderView::Stretch);
+    header->setSectionResizeMode(1, QHeaderView::Stretch);
+    std::ignore = this->rules_->addButtonPressed.connect([] {
+        getSettings()->nicknames.append(
+            Nickname{"Username", "Nickname", false, false});
+    });
 }
 
 bool NicknamesPage::filterElements(const QString &query)
 {
-    std::array fields{0, 1, 2, 3};
-    return this->view_->filterSearchResults(query, fields);
+    const std::array accountFields{0, 1, 2};
+    const std::array ruleFields{0, 1};
+    const bool accounts =
+        this->accounts_->filterSearchResults(query, accountFields);
+    const bool rules = this->rules_->filterSearchResults(query, ruleFields);
+    if (accounts != rules)
+    {
+        this->tabs_->setCurrentIndex(accounts ? 0 : 1);
+    }
+    return accounts || rules;
 }
 
 void NicknamesPage::onShow()
 {
-    this->originalAccountNicknames_.clear();
-    this->rememberLegacyNicknames();
+    this->snapshotNicknames();
 }
 
 void NicknamesPage::onSettingsDialogAccepted()
 {
-    this->originalAccountNicknames_.clear();
-    this->rememberLegacyNicknames();
+    this->snapshotNicknames();
 }
 
 void NicknamesPage::onSettingsDialogRejected()
 {
-    auto originals = std::exchange(this->originalAccountNicknames_, {});
-    for (auto it = originals.cbegin(); it != originals.cend(); ++it)
+    auto *userData = getApp()->getUserData();
+    for (const auto &[id, original] :
+         std::as_const(this->originalAccountNicknames_).asKeyValueRange())
     {
-        if (*it && !(*it)->nickname.isEmpty())
-        {
-            getApp()->getUserData()->setUserNickname(
-                it.key(), (*it)->lastSeenUsername, (*it)->nickname);
-        }
-        else
-        {
-            getApp()->getUserData()->setUserNickname(it.key(), {}, {});
-        }
+        // Keep any username changes received while settings were open
+        const auto current = userData->getUser(id);
+        const auto username = current && !current->lastSeenUsername.isEmpty()
+                                  ? current->lastSeenUsername
+                                  : original.username;
+        userData->setUserNickname(id, username, original.nickname);
     }
+    this->originalAccountNicknames_.clear();
     this->restoreLegacyNicknames();
 }
 
@@ -621,13 +354,19 @@ void NicknamesPage::rememberAccountNickname(const QString &userID)
 {
     if (!this->originalAccountNicknames_.contains(userID))
     {
+        const auto user =
+            getApp()->getUserData()->getUser(userID).value_or(UserData{});
         this->originalAccountNicknames_.insert(
-            userID, getApp()->getUserData()->getUser(userID));
+            userID, AccountNickname{
+                        .username = user.lastSeenUsername,
+                        .nickname = user.nickname,
+                    });
     }
 }
 
-void NicknamesPage::rememberLegacyNicknames()
+void NicknamesPage::snapshotNicknames()
 {
+    this->originalAccountNicknames_.clear();
     this->originalLegacyNicknames_ = getSettings()->nicknames.raw();
     this->legacyNicknamesChanged_ = false;
 }

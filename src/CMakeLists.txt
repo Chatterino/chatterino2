@@ -243,6 +243,8 @@ set(SOURCE_FILES
         controllers/logging/ChannelLoggingModel.cpp
         controllers/logging/ChannelLoggingModel.hpp
 
+        controllers/nicknames/AccountNicknamesModel.cpp
+        controllers/nicknames/AccountNicknamesModel.hpp
         controllers/nicknames/NicknamesModel.cpp
         controllers/nicknames/NicknamesModel.hpp
         controllers/nicknames/Nickname.hpp

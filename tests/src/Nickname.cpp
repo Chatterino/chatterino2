@@ -4,7 +4,7 @@
 
 #include "controllers/nicknames/Nickname.hpp"
 
-#include "controllers/nicknames/NicknamesModel.hpp"
+#include "controllers/nicknames/AccountNicknamesModel.hpp"
 #include "mocks/BaseApplication.hpp"
 #include "mocks/UserData.hpp"
 #include "Test.hpp"
@@ -14,6 +14,7 @@
 #include <QLineEdit>
 #include <QPointer>
 #include <QTableView>
+#include <QTabWidget>
 
 using namespace chatterino;
 
@@ -94,15 +95,14 @@ TEST(Nickname, UsernameUpdatePreservesActiveEditor)
     mock::BaseApplication app;
     mock::UserDataController userData;
     userData.setUserNickname("11148817", "pajlada_old", "Pie Ladder");
-    NicknamesModel model{&userData, nullptr};
-    model.initialize(&app.settings.nicknames);
+    AccountNicknamesModel model{&userData};
     QTableView view;
     view.setModel(&model);
     view.show();
 
     // Start editing the nickname before the last seen username is updated.
     const auto row = model.rowCount({}) - 1;
-    const auto nicknameIndex = model.index(row, 3);
+    const auto nicknameIndex = model.index(row, 2);
     view.edit(nicknameIndex);
     QApplication::processEvents();
     QPointer<QLineEdit> editor = view.findChild<QLineEdit *>();
@@ -117,17 +117,15 @@ TEST(Nickname, UsernameUpdatePreservesActiveEditor)
     EXPECT_EQ(editor->text(), "unfinished nickname");
 
     // The new username is displayed in the row.
-    EXPECT_EQ(model.data(model.index(row, 1), Qt::DisplayRole), "pajlada");
+    EXPECT_EQ(model.data(model.index(row, 0), Qt::DisplayRole), "pajlada");
 }
 
 TEST(Nickname, AccountRowsUseUserData)
 {
     mock::BaseApplication app;
     mock::UserDataController userData;
-    const auto legacyEntries = app.settings.nicknames.raw().size();
     userData.setUserNickname("11148817", "pajlada", "Pie Ladder");
-    NicknamesModel model{&userData, nullptr};
-    model.initialize(&app.settings.nicknames);
+    AccountNicknamesModel model{&userData};
     QTableView view;
     view.setModel(&model);
     view.show();
@@ -140,7 +138,7 @@ TEST(Nickname, AccountRowsUseUserData)
     });
 
     // Editing an account row updates the stored nickname.
-    ASSERT_TRUE(model.setData(model.index(row, 3), "paja", Qt::EditRole));
+    ASSERT_TRUE(model.setData(model.index(row, 2), "paja", Qt::EditRole));
     const auto updated = userData.getUser("11148817");
     ASSERT_TRUE(updated);
     EXPECT_EQ(updated.value_or(UserData{}).nickname, "paja");
@@ -154,7 +152,7 @@ TEST(Nickname, AccountRowsUseUserData)
     EXPECT_FALSE(userData.getUser("11148817"));
 
     // The removed row disappears from the table.
-    EXPECT_EQ(model.rowCount({}), static_cast<int>(legacyEntries));
+    EXPECT_EQ(model.rowCount(), 0);
 }
 
 TEST(Nickname, CancelRestoresAccountNickname)
@@ -164,10 +162,13 @@ TEST(Nickname, CancelRestoresAccountNickname)
     app.userData.setUserNickname("11148817", "pajlada", "Pie Ladder");
     app.userData.setUserNotes("11148817", "old note");
     NicknamesPage page;
-    auto *table = page.findChild<QTableView *>();
+    auto *tabs = page.findChild<QTabWidget *>();
+    ASSERT_NE(tabs, nullptr);
+    ASSERT_EQ(tabs->count(), 2);
+    auto *table = tabs->widget(0)->findChild<QTableView *>();
     ASSERT_NE(table, nullptr);
     // NOLINTNEXTLINE(clazy-unneeded-cast)
-    auto *model = dynamic_cast<NicknamesModel *>(table->model());
+    auto *model = dynamic_cast<AccountNicknamesModel *>(table->model());
     ASSERT_NE(model, nullptr);
     const auto row = model->rowCount({}) - 1;
 
@@ -199,10 +200,13 @@ TEST(Nickname, CancelRestoresLegacyNickname)
     app.settings.nicknames.append(
         Nickname{"pajlada", "Pie Ladder", false, false});
     NicknamesPage page;
-    auto *table = page.findChild<QTableView *>();
+    auto *tabs = page.findChild<QTabWidget *>();
+    ASSERT_NE(tabs, nullptr);
+    ASSERT_EQ(tabs->count(), 2);
+    auto *table = tabs->widget(0)->findChild<QTableView *>();
     ASSERT_NE(table, nullptr);
     // NOLINTNEXTLINE(clazy-unneeded-cast)
-    auto *model = dynamic_cast<NicknamesModel *>(table->model());
+    auto *model = dynamic_cast<AccountNicknamesModel *>(table->model());
     ASSERT_NE(model, nullptr);
 
     model->setAccountNickname("11148817", "pajlada", "paja");
@@ -219,21 +223,47 @@ TEST(Nickname, CancelRestoresLegacyNickname)
               "Pie Ladder");
 }
 
-TEST(Nickname, InlineEditUpdatesOriginalEntry)
+TEST(Nickname, CancelKeepsUpdatedUsername)
 {
-    mock::BaseApplication app;
-    mock::UserDataController userData;
-    app.settings.nicknames.append(
-        Nickname{"pajlada", "Pie Ladder", false, false});
-    NicknamesModel model{&userData, nullptr};
-    model.initialize(&app.settings.nicknames);
-    const auto row = model.rowCount({}) - 1;
+    NicknameApplication app;
+    app.userData.setUserNickname("11148817", "pajlada_old", "Pie Ladder");
+    NicknamesPage page;
+    auto *tabs = page.findChild<QTabWidget *>();
+    ASSERT_NE(tabs, nullptr);
+    auto *table = tabs->widget(0)->findChild<QTableView *>();
+    ASSERT_NE(table, nullptr);
+    auto *model = table->model();
+    ASSERT_TRUE(model->setData(model->index(0, 2), "paja"));
+    app.userData.updateLastSeenUsername("11148817", "pajlada");
 
-    // Editing a legacy row updates the original nickname entry.
-    ASSERT_TRUE(model.setData(model.index(row, 1), "pajlada2", Qt::EditRole));
+    // Cancelling restores the nickname but keeps the updated username
+    page.onSettingsDialogRejected();
+    const auto user = app.userData.getUser("11148817").value_or(UserData{});
+    EXPECT_EQ(user.nickname, "Pie Ladder");
+    EXPECT_EQ(user.lastSeenUsername, "pajlada");
+}
 
-    const auto entry = model.entryAt(row);
-    ASSERT_TRUE(entry.has_value());
-    EXPECT_EQ(entry.value_or(NicknameEntry{}).username, "pajlada2");
-    EXPECT_EQ(app.settings.nicknames.readOnly()->back().name(), "pajlada2");
+TEST(Nickname, SeparateAccountAndUsernameRules)
+{
+    NicknameApplication app;
+    app.userData.setUserNickname("11148817", "pajlada", "Pie Ladder");
+    app.settings.nicknames.append(Nickname{"forsen", "seb", false, false});
+    NicknamesPage page;
+    auto *tabs = page.findChild<QTabWidget *>();
+    ASSERT_NE(tabs, nullptr);
+    ASSERT_EQ(tabs->count(), 2);
+    auto *table = tabs->widget(1)->findChild<QTableView *>();
+    ASSERT_NE(table, nullptr);
+    auto *model = table->model();
+
+    // Editing a username entry updates the corresponding setting
+    ASSERT_TRUE(
+        model->setData(model->index(model->rowCount() - 1, 0), "forsen2"));
+    EXPECT_EQ(app.settings.nicknames.readOnly()->back().name(), "forsen2");
+
+    // Searching switches to the tab containing the matching entry
+    EXPECT_TRUE(page.filterElements("forsen2"));
+    EXPECT_EQ(tabs->currentIndex(), 1);
+    EXPECT_TRUE(page.filterElements("11148817"));
+    EXPECT_EQ(tabs->currentIndex(), 0);
 }

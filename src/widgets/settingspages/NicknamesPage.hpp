@@ -5,13 +5,13 @@
 #pragma once
 
 #include "controllers/nicknames/Nickname.hpp"
-#include "controllers/userdata/UserData.hpp"
 #include "widgets/settingspages/SettingsPage.hpp"
 
 #include <QMap>
 
-#include <optional>
 #include <vector>
+
+class QTabWidget;
 
 namespace chatterino {
 
@@ -27,12 +27,21 @@ public:
     void onSettingsDialogRejected() override;
 
 private:
+    struct AccountNickname {
+        QString username;
+        QString nickname;
+    };
+
+    void addAccountsTab();
+    void addRulesTab();
     void rememberAccountNickname(const QString &userID);
-    void rememberLegacyNicknames();
+    void snapshotNicknames();
     void restoreLegacyNicknames();
 
-    EditableModelView *view_;
-    QMap<QString, std::optional<UserData>> originalAccountNicknames_;
+    QTabWidget *tabs_;
+    EditableModelView *accounts_;
+    EditableModelView *rules_;
+    QMap<QString, AccountNickname> originalAccountNicknames_;
     std::vector<Nickname> originalLegacyNicknames_;
     bool legacyNicknamesChanged_{};
 };
