@@ -45,7 +45,7 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "MentionElement",
-                    "userColor": "#ff0000ff",
+                    "userColor": "username:#ff0000ff",
                     "userLoginName": "tww2",
                     "words": [
                         "TWW2"
@@ -107,14 +107,15 @@
             ],
             "externalBadges": [
             ],
-            "flags": "System|DoNotTriggerNotification|Subscription",
+            "flags": "System|Highlighted|Subscription",
             "frozen": false,
+            "highlightColor": "#64c466ff",
             "id": "",
             "localizedName": "",
             "loginName": "",
             "messageText": "TWW2 gifted a Tier 1 sub to Mr_Woodchuck!",
             "searchText": "TWW2 gifted a Tier 1 sub to Mr_Woodchuck!",
-            "serverReceivedTime": "",
+            "timestamp": "",
             "timeoutUser": "",
             "twitchBadgeInfos": {
             },

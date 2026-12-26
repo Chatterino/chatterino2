@@ -4,12 +4,10 @@
 
 #include "controllers/commands/builtin/twitch/Block.hpp"
 
-#include "Application.hpp"
-#include "common/Channel.hpp"
-#include "controllers/accounts/AccountController.hpp"
+#include "common/Channel.hpp"  // IWYU pragma: keep
 #include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "util/Twitch.hpp"
 
 namespace {
@@ -40,9 +38,7 @@ QString blockUser(const CommandContext &ctx)
         return "";
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You must be logged in to block someone!");
@@ -54,9 +50,9 @@ QString blockUser(const CommandContext &ctx)
 
     getHelix()->getUserByName(
         target,
-        [currentUser, channel{ctx.channel},
+        [currentUser{ctx.executor}, channel{ctx.channel},
          target](const HelixUser &targetUser) {
-            getApp()->getAccounts()->twitch.getCurrent()->blockUser(
+            currentUser->blockUser(
                 targetUser.id, targetUser.login, nullptr,
                 [channel, target, targetUser] {
                     channel->addSystemMessage(
@@ -113,9 +109,7 @@ QString unblockUser(const CommandContext &ctx)
         return "";
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You must be logged in to unblock someone!");
@@ -127,8 +121,9 @@ QString unblockUser(const CommandContext &ctx)
 
     getHelix()->getUserByName(
         target,
-        [currentUser, channel{ctx.channel}, target](const auto &targetUser) {
-            getApp()->getAccounts()->twitch.getCurrent()->unblockUser(
+        [currentUser{ctx.executor}, channel{ctx.channel},
+         target](const auto &targetUser) {
+            currentUser->unblockUser(
                 targetUser.id, targetUser.login, nullptr,
                 [channel, target, targetUser] {
                     channel->addSystemMessage(

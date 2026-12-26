@@ -4,11 +4,9 @@
 
 #include "controllers/commands/builtin/twitch/AddVIP.hpp"
 
-#include "Application.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "providers/twitch/TwitchChannel.hpp"
 #include "util/Twitch.hpp"
 
@@ -35,8 +33,7 @@ QString addVIP(const CommandContext &ctx)
         return "";
     }
 
-    auto currentUser = getApp()->getAccounts()->twitch.getCurrent();
-    if (currentUser->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage("You must be logged in to VIP someone!");
         return "";
@@ -54,7 +51,8 @@ QString addVIP(const CommandContext &ctx)
                 [channel, targetUser] {
                     channel->addSystemMessage(
                         QString("You have added %1 as a VIP of this channel.")
-                            .arg(targetUser.displayName));
+                            .arg(targetUser.displayName),
+                        targetUser.login);
                 },
                 [channel, targetUser](auto error, auto message) {
                     QString errorMessage = QString("Failed to add VIP - ");

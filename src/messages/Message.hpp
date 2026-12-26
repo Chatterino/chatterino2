@@ -7,7 +7,6 @@
 #include "messages/MessageFlag.hpp"
 #include "providers/twitch/api/HelixEnums.hpp"
 #include "providers/twitch/ChannelPointReward.hpp"
-#include "util/DebugCount.hpp"
 #include "util/QStringHash.hpp"
 
 #include <QColor>
@@ -58,7 +57,7 @@ struct Message {
     QString timeoutUser;
     QString channelName;
     QColor usernameColor;
-    QDateTime serverReceivedTime;
+    QDateTime timestamp;
 
     /// List of Twitch badges associated with this message
     std::vector<TwitchBadge> twitchBadges;

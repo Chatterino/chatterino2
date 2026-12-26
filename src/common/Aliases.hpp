@@ -48,52 +48,48 @@
     QStringAliasCompareOp(name, >=);
 
 // NOLINTNEXTLINE(cppcoreguidelines-macro-usage)
-#define QStringAlias(name)                                         \
-    namespace chatterino {                                         \
-    struct name {                                                  \
-        QString string;                                            \
-        QStringAliasCompare(name);                                 \
-    };                                                             \
-    struct name##View {                                            \
-        QStringView string;                                        \
-        explicit constexpr name##View(QStringView s)               \
-            : string(s)                                            \
-        {                                                          \
-        }                                                          \
-        name##View(const name &n)                                  \
-            : string(n.string)                                     \
-        {                                                          \
-        }                                                          \
-        [[nodiscard]] name toOwned() const                         \
-        {                                                          \
-            return {this->string.toString()};                      \
-        }                                                          \
-        QStringAliasCompare(name##View);                           \
-    };                                                             \
-    struct name##Hash {                                            \
-        using is_transparent = void;                               \
-        /* Only allows NameView and Name to be hashed. */          \
-        size_t operator()(name##View n) const                      \
-        {                                                          \
-            return qHash(n.string);                                \
-        }                                                          \
-    };                                                             \
-    } /* namespace chatterino */                                   \
-    namespace std {                                                \
-    template <>                                                    \
-    struct hash<chatterino::name> : chatterino::name##Hash {       \
-    };                                                             \
-    template <>                                                    \
-    struct hash<chatterino::name##View> : chatterino::name##Hash { \
-    };                                                             \
-    } /* namespace std */                                          \
-    namespace boost {                                              \
-    template <>                                                    \
-    struct hash<chatterino::name> : chatterino::name##Hash {       \
-    };                                                             \
-    template <>                                                    \
-    struct hash<chatterino::name##View> : chatterino::name##Hash { \
-    };                                                             \
+#define QStringAlias(name)                                           \
+    namespace chatterino {                                           \
+    struct name {                                                    \
+        QString string;                                              \
+        QStringAliasCompare(name);                                   \
+    };                                                               \
+    struct name##View {                                              \
+        QStringView string;                                          \
+        explicit constexpr name##View(QStringView s)                 \
+            : string(s)                                              \
+        {                                                            \
+        }                                                            \
+        name##View(const name &n)                                    \
+            : string(n.string)                                       \
+        {                                                            \
+        }                                                            \
+        [[nodiscard]] name toOwned() const                           \
+        {                                                            \
+            return {this->string.toString()};                        \
+        }                                                            \
+        QStringAliasCompare(name##View);                             \
+    };                                                               \
+    struct name##Hash {                                              \
+        using is_transparent = void;                                 \
+        /* Only allows NameView and Name to be hashed. */            \
+        size_t operator()(name##View n) const                        \
+        {                                                            \
+            return qHash(n.string);                                  \
+        }                                                            \
+    };                                                               \
+    } /* namespace chatterino */                                     \
+    namespace std {                                                  \
+    template <>                                                      \
+    struct hash<chatterino::name> : chatterino::name##Hash {};       \
+    template <>                                                      \
+    struct hash<chatterino::name##View> : chatterino::name##Hash {}; \
+    } /* namespace std */                                            \
+    namespace boost {                                                \
+    template <>                                                      \
+    struct hash<chatterino::name> : chatterino::name##Hash {};       \
+    template <>                                                      \
+    struct hash<chatterino::name##View> : chatterino::name##Hash {}; \
     } /* namespace boost */
 
 QStringAlias(UserName);

@@ -80,7 +80,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ff00ff7f",
+                    "color": "username:#ff00ff7f",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -132,7 +132,7 @@
             "loginName": "exde_hun",
             "messageText": "PogChamp10",
             "searchText": "exde_hun  exde_hun: PogChamp10 ",
-            "serverReceivedTime": "2019-08-24T13:51:04Z",
+            "timestamp": "2019-08-24T13:51:04Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
             },

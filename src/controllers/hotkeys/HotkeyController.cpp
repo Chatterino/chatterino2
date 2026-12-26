@@ -438,6 +438,10 @@ void HotkeyController::addDefaults(std::set<QString> &addedHotkeys)
     // split input
     {
         this->tryAddDefault(addedHotkeys, HotkeyCategory::SplitInput,
+                            QKeySequence("Escape"), "cancelReply",
+                            std::vector<QString>(), "cancel reply");
+
+        this->tryAddDefault(addedHotkeys, HotkeyCategory::SplitInput,
                             QKeySequence("Ctrl+E"), "openEmotesPopup",
                             std::vector<QString>(), "emote picker");
 
@@ -481,6 +485,18 @@ void HotkeyController::addDefaults(std::set<QString> &addedHotkeys)
         this->tryAddDefault(addedHotkeys, HotkeyCategory::SplitInput,
                             QKeySequence("Down"), "nextMessage",
                             std::vector<QString>(), "next message");
+
+        // Command+Up clashes with macOS's builtin "go to start of message" binding
+        // Command+Down clashes with macOS's builtin "go to end of message" binding
+#ifndef Q_OS_MACOS
+        this->tryAddDefault(addedHotkeys, HotkeyCategory::SplitInput,
+                            QKeySequence("Ctrl+Up"), "selectReplyTarget",
+                            {"older"}, "select older reply target");
+
+        this->tryAddDefault(addedHotkeys, HotkeyCategory::SplitInput,
+                            QKeySequence("Ctrl+Down"), "selectReplyTarget",
+                            {"newer"}, "select newer reply target");
+#endif
     }
 
     // window

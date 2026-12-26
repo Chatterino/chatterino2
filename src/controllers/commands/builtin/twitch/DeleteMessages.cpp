@@ -4,13 +4,10 @@
 
 #include "controllers/commands/builtin/twitch/DeleteMessages.hpp"
 
-#include "Application.hpp"
-#include "common/Channel.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
-#include "messages/Message.hpp"
+#include "messages/Message.hpp"  // IWYU pragma: keep
 #include "messages/MessageBuilder.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "providers/twitch/TwitchChannel.hpp"
 
 #include <QUuid>
@@ -19,22 +16,23 @@ namespace {
 
 using namespace chatterino;
 
-QString deleteMessages(TwitchChannel *twitchChannel, const QString &messageID)
+QString deleteMessages(const CommandContext &ctx, const QString &messageID)
 {
+    assert(ctx.twitchChannel != nullptr);
+    assert(ctx.executor != nullptr);
+
     const auto *commandName = messageID.isEmpty() ? "/clear" : "/delete";
 
-    auto user = getApp()->getAccounts()->twitch.getCurrent();
-
     // Avoid Helix calls without Client ID and/or OAuth Token
-    if (user->isAnon())
+    if (ctx.executor->isAnon())
     {
-        twitchChannel->addSystemMessage(
+        ctx.twitchChannel->addSystemMessage(
             QString("You must be logged in to use the %1 command.")
                 .arg(commandName));
         return "";
     }
 
-    twitchChannel->deleteMessagesAs(messageID, user.get());
+    ctx.twitchChannel->deleteMessagesAs(messageID, ctx.executor.get());
 
     return "";
 }
@@ -57,7 +55,7 @@ QString deleteAllMessages(const CommandContext &ctx)
         return "";
     }
 
-    return deleteMessages(ctx.twitchChannel, QString());
+    return deleteMessages(ctx, QString());
 }
 
 QString deleteOneMessage(const CommandContext &ctx)
@@ -106,7 +104,7 @@ QString deleteOneMessage(const CommandContext &ctx)
         }
     }
 
-    return deleteMessages(ctx.twitchChannel, messageID);
+    return deleteMessages(ctx, messageID);
 }
 
 }  // namespace chatterino::commands

@@ -4,14 +4,10 @@
 
 #include "controllers/commands/builtin/twitch/UpdateColor.hpp"
 
-#include "Application.hpp"
-#include "common/Channel.hpp"
-#include "controllers/accounts/AccountController.hpp"
+#include "common/Channel.hpp"  // IWYU pragma: keep
 #include "controllers/commands/CommandContext.hpp"
-#include "messages/MessageBuilder.hpp"
 #include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
-#include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "util/Twitch.hpp"
 
 namespace chatterino::commands {
@@ -29,10 +25,9 @@ QString updateUserColor(const CommandContext &ctx)
             "The /color command only works in Twitch channels.");
         return "";
     }
-    auto user = getApp()->getAccounts()->twitch.getCurrent();
 
     // Avoid Helix calls without Client ID and/or OAuth Token
-    if (user->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             "You must be logged in to use the /color command.");
@@ -54,7 +49,7 @@ QString updateUserColor(const CommandContext &ctx)
     cleanHelixColorName(colorString);
 
     getHelix()->updateUserChatColor(
-        user->getUserId(), colorString,
+        ctx.executor->getUserId(), colorString,
         [colorString, channel{ctx.channel}] {
             QString successMessage =
                 QString("Your color has been changed to %1.").arg(colorString);

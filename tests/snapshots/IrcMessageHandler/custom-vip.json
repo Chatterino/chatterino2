@@ -76,7 +76,7 @@
                     "type": "VipBadgeElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -128,7 +128,7 @@
             "loginName": "nerixyz",
             "messageText": "a",
             "searchText": "nerixyz  nerixyz: a ",
-            "serverReceivedTime": "2024-09-21T12:05:21Z",
+            "timestamp": "2024-09-21T12:05:21Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "64"
