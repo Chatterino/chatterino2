@@ -255,8 +255,7 @@ QJsonObject sol_lua_get(sol::types<QJsonObject>, lua_State *L, int index,
             continue;  // Ignore the array part.
         }
         auto pp = sol::stack::push_pop(val);
-        ret.insert(*keyStr,
-                   sol::stack::get<QJsonValue>(L, pp.m_index, tracking));
+        ret.insert(*keyStr, sol::stack::get<QJsonValue>(L, pp.m_index));
     }
     return ret;
 }
@@ -292,11 +291,10 @@ QJsonArray sol_lua_get(sol::types<QJsonArray>, lua_State *L, int index,
 {
     QJsonArray ret;
     auto tbl = sol::stack::get<sol::table>(L, index, tracking);
-    for (size_t i = 0, size = tbl.size(); i <= size; ++i)
+    for (size_t i = 1, size = tbl.size(); i <= size; ++i)
     {
-        auto val = tbl[i].tbl;
-        auto pp = sol::stack::push_pop(val);
-        ret.append(sol::stack::get<QJsonValue>(L, pp.m_index, tracking));
+        auto pp = sol::stack::push_pop(tbl.get<sol::object>(i));
+        ret.append(sol::stack::get<QJsonValue>(L, pp.m_index));
     }
     return ret;
 }
@@ -316,28 +314,37 @@ int sol_lua_push(sol::types<QJsonArray>, lua_State *L, const QJsonArray &value)
 
 // QJsonValue
 bool sol_lua_check(sol::types<QJsonValue>, lua_State *L, int index,
-                   chatterino::FunctionRef<sol::check_handler_type> /*handler*/,
-                   sol::stack::record & /*tracking*/)
+                   chatterino::FunctionRef<sol::check_handler_type> handler,
+                   sol::stack::record &tracking)
 {
-    switch (sol::stack_reference(L, index).get_type())
+    auto indextype = sol::stack_reference(L, index).get_type();
+    switch (indextype)
     {
         case sol::type::lua_nil:
         case sol::type::string:
         case sol::type::number:
         case sol::type::boolean:
         case sol::type::table:
+            tracking.use(1);
             return true;
 
         case sol::type::lightuserdata:
-            return lua_touserdata(L, index) == nullptr;
-
+            if (lua_touserdata(L, index) == nullptr)
+            {
+                tracking.use(1);
+                return true;
+            }
+            [[fallthrough]];
         case sol::type::none:
         case sol::type::thread:
         case sol::type::function:
         case sol::type::userdata:
         case sol::type::poly:
+            handler(L, index, sol::type::poly, indextype,
+                    "only primitives and tables are supported");
             return false;
     }
+    handler(L, index, sol::type::poly, indextype, "unknown type");
     return false;
 }
 
@@ -347,38 +354,43 @@ QJsonValue sol_lua_get(sol::types<QJsonValue>, lua_State *L, int index,
     switch (sol::stack_reference(L, index).get_type())
     {
         case sol::type::lua_nil:
+            tracking.use(1);
             return {QJsonValue::Null};
         case sol::type::string:
-            return sol::stack::get<QString>(L, index);
+            return sol::stack::get<QString>(L, index, tracking);
         case sol::type::number: {
             if (lua_isinteger(L, index) != 0)
             {
                 return sol::stack::get<long long>(L, index, tracking);
             }
-            return sol::stack::get<double>(L, index);
+            return sol::stack::get<double>(L, index, tracking);
         }
 
         case sol::type::lightuserdata: {
             auto *ptr = lua_touserdata(L, index);
             if (!ptr)
             {
+                tracking.use(1);
                 return {QJsonValue::Null};  // JSON.null
             }
+            tracking.use(1);
             return {QJsonValue::Undefined};
         }
         case sol::type::boolean:
-            return sol::stack::get<bool>(L, index);
+            return sol::stack::get<bool>(L, index, tracking);
         case sol::type::table:
             // FIXME: Check if this is an array or object. For now we don't use nested objects.
-            return sol::stack::get<QJsonObject>(L, index);
+            return sol::stack::get<QJsonObject>(L, index, tracking);
 
         case sol::type::none:
         case sol::type::thread:
         case sol::type::function:
         case sol::type::userdata:
         case sol::type::poly:
+            tracking.use(1);
             return {QJsonValue::Undefined};
     }
+    tracking.use(1);
     return {QJsonValue::Undefined};
 }
 

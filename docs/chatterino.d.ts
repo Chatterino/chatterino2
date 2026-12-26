@@ -741,12 +741,12 @@ declare namespace c2 {
     }
 
     interface ChannelProviderCreateArgs {
-        arguments: ChannelProviderCreateArgs;
+        arguments: ChannelProviderUserArgs;
     }
 
     interface CustomChannel {
-        on_send_message?(msg: string): void;
-        on_destroyed?(): void;
+        on_send_message?(this: CustomChannel, msg: string): void;
+        on_destroyed?(this: CustomChannel): void;
     }
 }
 

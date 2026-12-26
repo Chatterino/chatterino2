@@ -42,7 +42,16 @@ void createUserTypes(sol::table &c2)
                                                     const sol::table &tbl) {
         auto provider =
             std::make_shared<ChannelProvider>(state.plugin()->weakRef(), tbl);
-        state.plugin()->registerChannelProvider(std::move(provider));
+        QString id = provider->id();
+        bool created =
+            state.plugin()->registerChannelProvider(std::move(provider));
+        if (!created)
+        {
+            std::string cid = id.toStdString();
+            luaL_error(tbl.lua_state(),
+                       "A provider with the id '%s' already exists",
+                       cid.c_str());
+        }
     });
 }
 
@@ -88,9 +97,9 @@ ChannelProvider::ChannelProvider(const PluginWeakRef &owner,
     , callbacks_(owner, requiredGet<sol::table>(tbl, "callbacks"))
 {
     auto arguments = requiredGet<sol::table>(tbl, "arguments");
-    for (const auto &[key, value] : arguments)
+    for (size_t i = 1, size = arguments.size(); i <= size; ++i)
     {
-        auto tableVal = value.as<std::optional<sol::table>>();
+        auto tableVal = arguments.get<std::optional<sol::table>>(i);
         if (!tableVal)
         {
             throw std::runtime_error("Argument is not a table");
@@ -144,19 +153,17 @@ const ChannelProviderCallbacks &ChannelProvider::callbacks() const
 
 void ChannelProvider::registerChannel(PluginChannel &channel)
 {
-    if (channel.owner() != this->owner_ ||
-        channel.providerID() != channel.providerID())
+    if (channel.owner() != this->owner_ || channel.providerID() != this->id_)
     {
         assert(false && "Not a channel from this provider");
         return;
     }
-    this->channels.emplace(channel.getName(), channel.weakFromThis());
+    this->channels.insert_or_assign(channel.getName(), channel.weakFromThis());
 }
 
 void ChannelProvider::unregisterChannel(PluginChannel &channel)
 {
-    if (channel.owner() != this->owner_ ||
-        channel.providerID() != channel.providerID())
+    if (channel.owner() != this->owner_ || channel.providerID() != this->id_)
     {
         assert(false && "Not a channel from this provider");
         return;

@@ -332,7 +332,7 @@ void SelectChannelDialog::setSelectedChannel(
             {
                 auto provider = getApp()->getPlugins()->findProvider(
                     pc->pluginID(), pc->providerID());
-                if (provider)
+                if (provider && this->ui_.pluginProviderBox)
                 {
                     auto idx = this->ui_.pluginProviderBox->findData(
                         QVariant::fromValue(WeakChannelProvider{provider}));
@@ -363,7 +363,8 @@ IndirectChannel SelectChannelDialog::getSelectedChannel() const
     }
 
 #ifdef CHATTERINO_HAVE_PLUGINS
-    if (this->ui_.notebook->getSelectedPage() == this->ui_.pluginPage)
+    if (this->ui_.pluginPage &&
+        this->ui_.notebook->getSelectedPage() == this->ui_.pluginPage)
     {
         auto provider = this->ui_.pluginProviderBox->currentData()
                             .value<WeakChannelProvider>()
@@ -612,6 +613,7 @@ void SelectChannelDialog::refreshChannelProviderWidgets()
 
     // Clear previous widgets.
     this->ui_.firstPluginProviderAction = nullptr;
+    this->ui_.pluginPage->setFocusProxy(nullptr);
     auto *layout = this->ui_.pluginProviderArgumentsLayout;
     while (layout->count() > 0)
     {
@@ -629,7 +631,9 @@ void SelectChannelDialog::refreshChannelProviderWidgets()
     // Add the new widgets.
     if (!provider->description().isEmpty())
     {
-        layout->addRow(new QLabel(provider->description()));
+        auto *lbl = new QLabel(provider->description());
+        lbl->setWordWrap(true);
+        layout->addRow(lbl);
     }
 
     bool first = true;
@@ -638,12 +642,14 @@ void SelectChannelDialog::refreshChannelProviderWidgets()
         QWidget *actionWidget = this->createChannelProviderArgumentWidget(arg);
         auto *label = new QLabel(arg.displayName);
         label->setToolTip(arg.tooltip);
+        actionWidget->setToolTip(arg.tooltip);
 
         layout->addRow(label, actionWidget);
         if (first)
         {
             this->ui_.firstPluginProviderAction = actionWidget;
             actionWidget->setFocus();
+            this->ui_.pluginPage->setFocusProxy(actionWidget);
             first = false;
         }
     }

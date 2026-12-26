@@ -5,10 +5,10 @@
 #ifdef CHATTERINO_HAVE_PLUGINS
 #    include "controllers/plugins/Plugin.hpp"
 
-#    include "api/ChannelProviders.hpp"
 #    include "Application.hpp"
 #    include "common/QLogging.hpp"
 #    include "controllers/commands/CommandController.hpp"
+#    include "controllers/plugins/api/ChannelProviders.hpp"
 #    include "controllers/plugins/PluginController.hpp"
 #    include "controllers/plugins/PluginPermission.hpp"
 #    include "controllers/plugins/SignalCallback.hpp"
@@ -64,6 +64,10 @@ Plugin::Plugin(QString id, lua_State *state, PluginMeta meta,
     , state_(state)
     , selfRef_(state ? this : nullptr)
 {
+    // The PluginMeta here must be valid, otherwise it should be initialized
+    // as an UnloadedPlugin
+    assert(this->meta.isValid());
+    assert(this->state_ != nullptr);
 }
 
 Plugin::~Plugin()
@@ -189,18 +193,24 @@ bool Plugin::hasNetworkPermission() const
     });
 }
 
-void Plugin::registerChannelProvider(
+bool Plugin::registerChannelProvider(
     std::shared_ptr<lua::api::ChannelProvider> provider)
 {
     if (!this->state_)
     {
-        return;
+        return false;
     }
 
     assert(provider->owner() == this->weakRef());
     auto [it, inserted] =
         this->channelProviders_.emplace(provider->id(), std::move(provider));
+    if (!inserted)
+    {
+        return false;
+    }
+
     getApp()->getPlugins()->adoptOrphanedChannels(it->second);
+    return true;
 }
 
 const Plugin::ChannelProviderMap &Plugin::channelProviders() const

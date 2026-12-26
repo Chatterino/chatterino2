@@ -25,7 +25,14 @@ struct LuaFunctionRef {
         }
     }
 
-    LuaFunctionRef(const LuaFunctionRef &other) = default;
+    LuaFunctionRef(const LuaFunctionRef &other)
+        : pluginRef(other.pluginRef)
+    {
+        if (other.pluginRef.isAlive())
+        {
+            this->pfn = other.pfn;
+        }
+    }
     LuaFunctionRef(LuaFunctionRef &&) = default;
 
     LuaFunctionRef &operator=(const LuaFunctionRef &other)
@@ -35,14 +42,12 @@ struct LuaFunctionRef {
             return *this;
         }
 
-        if (!this->pluginRef.isAlive())
-        {
-            // Reset the function reference before we assign a new function to
-            // it to avoid destroying it.
-            this->pfn.abandon();
-        }
+        this->reset();
         this->pluginRef = other.pluginRef;
-        this->pfn = other.pfn;
+        if (other.pluginRef.isAlive())
+        {
+            this->pfn = other.pfn;
+        }
         return *this;
     }
 
@@ -74,14 +79,11 @@ struct LuaFunctionRef {
 
     void reset()
     {
-        if (this->pluginRef.isAlive())
-        {
-            this->pfn = {};
-        }
-        else
+        if (!this->pluginRef.isAlive())
         {
             this->pfn.abandon();
         }
+        this->pfn = {};
         this->pluginRef = {};
     }
 

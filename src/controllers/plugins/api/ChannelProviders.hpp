@@ -6,7 +6,6 @@
 
 #ifdef CHATTERINO_HAVE_PLUGINS
 #    include "controllers/plugins/SignalCallback.hpp"
-#    include "util/Expected.hpp"
 
 #    include <sol/forward.hpp>
 

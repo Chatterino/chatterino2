@@ -644,7 +644,7 @@ c2.register_channel_provider({
 			end
 
 			---Optional
-			function cc:on_destroy()
+			function cc:on_destroyed()
 				print(cc._name .. " was destroyed - close WebSockets or similar here.")
 			end
 

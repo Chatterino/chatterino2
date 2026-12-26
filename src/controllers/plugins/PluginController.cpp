@@ -5,7 +5,6 @@
 #ifdef CHATTERINO_HAVE_PLUGINS
 #    include "controllers/plugins/PluginController.hpp"
 
-#    include "api/ChannelProviders.hpp"
 #    include "Application.hpp"
 #    include "common/Args.hpp"
 #    include "common/network/NetworkCommon.hpp"
@@ -13,6 +12,7 @@
 #    include "controllers/commands/CommandContext.hpp"
 #    include "controllers/commands/CommandController.hpp"
 #    include "controllers/plugins/api/Accounts.hpp"
+#    include "controllers/plugins/api/ChannelProviders.hpp"
 #    include "controllers/plugins/api/ChannelRef.hpp"
 #    include "controllers/plugins/api/ConnectionHandle.hpp"
 #    include "controllers/plugins/api/DateTime.hpp"
@@ -588,24 +588,22 @@ ChannelPtr PluginController::getOrCreatePluginChannelFromSave(
             return existing;
         }
     }
-    else
-    {
-        // Try to find an existing orphaned channel.
-        auto it = this->orphanedChannels_.find(
-            {descriptor.pluginID, descriptor.providerID});
-        if (it != this->orphanedChannels_.end())
-        {
-            auto channelIt = it->second.find(descriptor.channelName);
-            if (channelIt != it->second.end())
-            {
-                auto chan = channelIt->second.lock();
-                if (chan)
-                {
-                    return chan;
-                }
 
-                it->second.erase(channelIt);
+    // Try to find an existing orphaned channel.
+    auto it = this->orphanedChannels_.find(
+        {descriptor.pluginID, descriptor.providerID});
+    if (it != this->orphanedChannels_.end())
+    {
+        auto channelIt = it->second.find(descriptor.channelName);
+        if (channelIt != it->second.end())
+        {
+            auto chan = channelIt->second.lock();
+            if (chan)
+            {
+                return chan;
             }
+
+            it->second.erase(channelIt);
         }
     }
 
@@ -690,8 +688,8 @@ void PluginController::adoptOrphanedChannels(
 
 void PluginController::rememberOrphanedChannel(PluginChannel &chan)
 {
-    this->orphanedChannels_[{chan.pluginID(), chan.providerID()}].emplace(
-        chan.getName(), chan.weakFromThis());
+    this->orphanedChannels_[{chan.pluginID(), chan.providerID()}]
+        .insert_or_assign(chan.getName(), chan.weakFromThis());
 }
 
 void PluginController::queueChangeNotification()

@@ -2,6 +2,8 @@
 --
 -- SPDX-License-Identifier: CC0-1.0
 
+local json = require("chatterino.json")
+
 ---@type c2test.OwnedChannel[]
 local _owned_channels = {}
 
@@ -9,6 +11,15 @@ local _owned_channels = {}
 ---@return c2test.OwnedChannel
 local function from_split_table(tbl)
     local c = c2test.OwnedChannel.from_split_table(tbl)
+    table.insert(_owned_channels, c)
+    return c
+end
+
+---@param provider string
+---@param tbl table
+---@return c2test.OwnedChannel
+local function from_dialog(provider, tbl)
+    local c = c2test.OwnedChannel.get_or_create_from_dialog(provider, tbl)
     table.insert(_owned_channels, c)
     return c
 end
@@ -31,6 +42,46 @@ local function assert_deep_eq(lhs, rhs)
 
     if lhs ~= rhs then
         error("lhs: " .. tostring(lhs) .. " ~= rhs: " .. tostring(rhs))
+    end
+end
+
+---@class CallSink
+---@field _calls table<any>
+local CallSink = {}
+CallSink.__index = CallSink
+function CallSink.new()
+    return setmetatable({ _calls = {} }, CallSink)
+end
+---@param args any
+function CallSink:push(args)
+    table.insert(self._calls, args)
+end
+function CallSink:assert_one_with(cb)
+    assert_deep_eq(#self._calls, 1)
+    cb(self._calls[1])
+    table.remove(self._calls)
+end
+function CallSink:assert_one(...)
+    local args = { ... }
+    self:assert_one_with(function(it)
+        assert_deep_eq(it, args)
+    end)
+end
+function CallSink:assert_empty()
+    assert_deep_eq(#self._calls, 0)
+end
+---@generic T
+---@param inner? T
+---@return T
+function CallSink:wrap(inner)
+    return function(...)
+        local args = { ... }
+        self:push(args)
+        if inner ~= nil then
+            return inner(...)
+        else
+            return nil
+        end
     end
 end
 
@@ -237,10 +288,260 @@ local tests = {
         assert(chan5:channel() ~= chan1:channel())
         assert(chan5:channel() ~= chan4:channel())
     end,
+
+    -- Check that creating channels from the dialog works.
+    dialog = function()
+        local get_name_calls = CallSink.new()
+        local create_calls = CallSink.new()
+        local on_msg_calls = CallSink.new()
+        local on_destroyed_calls = CallSink.new()
+        c2.register_channel_provider({
+            id = "test-provider",
+            display_name = "display name",
+            arguments = {
+                {
+                    id = "name",
+                    display_name = "Channel Name",
+                    kind = "text",
+                },
+                {
+                    id = "other",
+                    display_name = "Something else",
+                    kind = "text",
+                },
+            },
+            callbacks = {
+                get_name = get_name_calls:wrap(function(args)
+                    return args.name
+                end),
+                create = create_calls:wrap(function(...)
+                    return {
+                        on_send_message = on_msg_calls:wrap(),
+                        on_destroyed = on_destroyed_calls:wrap(),
+                    }
+                end),
+            },
+        })
+
+        get_name_calls:assert_empty()
+        create_calls:assert_empty()
+        on_msg_calls:assert_empty()
+        on_destroyed_calls:assert_empty()
+
+        local ch = from_dialog("test-provider", { name = "foobar", other = "a" })
+        assert_deep_eq(ch:channel():get_type(), c2.ChannelType.Plugin)
+        get_name_calls:assert_one({ name = "foobar", other = "a" })
+        create_calls:assert_one_with(function(args)
+            assert_deep_eq(#args, 2)
+            assert(args[1] == ch:channel())
+            assert_deep_eq(args[2], {
+                arguments = { name = "foobar", other = "a" },
+            })
+        end)
+        ch:channel():send_message("abc")
+        on_msg_calls:assert_one_with(function(args)
+            assert_deep_eq(#args, 2)
+            assert_deep_eq(args[2], "abc")
+        end)
+
+        local ch2 = from_dialog("test-provider", { name = "foobar", other = "a" })
+        assert(ch:channel() == ch2:channel())
+        get_name_calls:assert_one({ name = "foobar", other = "a" })
+        create_calls:assert_empty()
+
+        local ch3 = from_dialog("test-provider", { name = "foobar", other = "b" })
+        assert(ch:channel() == ch3:channel())
+        get_name_calls:assert_one({ name = "foobar", other = "b" })
+        create_calls:assert_empty()
+
+        local ch4 = from_dialog("test-provider", { name = "foobaz", other = "a" })
+        assert(ch:channel() ~= ch4:channel())
+        get_name_calls:assert_one({ name = "foobaz", other = "a" })
+        create_calls:assert_one_with(function(args)
+            assert_deep_eq(#args, 2)
+            assert(args[1] == ch4:channel())
+            assert_deep_eq(args[2], {
+                arguments = { name = "foobaz", other = "a" },
+            })
+        end)
+    end,
+
+    -- Check that channels are successfully adopted after a provider is re-added.
+    adopt_after_provider_change = function()
+        local get_name_calls = CallSink.new()
+        local create_calls = CallSink.new()
+        local on_msg_calls = CallSink.new()
+        local on_destroyed_calls = CallSink.new()
+        c2.register_channel_provider({
+            id = "test-provider",
+            display_name = "display name",
+            arguments = {
+                {
+                    id = "name",
+                    display_name = "Channel Name",
+                    kind = "text",
+                },
+                {
+                    id = "other",
+                    display_name = "Something else",
+                    kind = "text",
+                },
+            },
+            callbacks = {
+                get_name = get_name_calls:wrap(function(args)
+                    return args.name
+                end),
+                create = create_calls:wrap(function(...)
+                    return {
+                        on_send_message = on_msg_calls:wrap(),
+                        on_destroyed = on_destroyed_calls:wrap(),
+                    }
+                end),
+            },
+        })
+
+        get_name_calls:assert_empty()
+        create_calls:assert_empty()
+        on_msg_calls:assert_empty()
+        on_destroyed_calls:assert_empty()
+
+        local ch = from_dialog("test-provider", { name = "foobar", other = "a" })
+        assert_deep_eq(ch:channel():get_type(), c2.ChannelType.Plugin)
+        get_name_calls:assert_one({ name = "foobar", other = "a" })
+        create_calls:assert_one_with(function(args)
+            assert_deep_eq(#args, 2)
+            assert(args[1] == ch:channel())
+            assert_deep_eq(args[2], {
+                arguments = { name = "foobar", other = "a" },
+            })
+        end)
+
+        local ch2 = from_dialog("test-provider", { name = "foobaz" })
+        get_name_calls:assert_one_with(function() end)
+        create_calls:assert_one_with(function() end)
+
+        c2test.clear_channel_providers()
+
+        ch:channel():send_message("nope")
+        ch2:channel():send_message("nope2")
+        local ch2_chan = ch2:channel()
+        ch2:clear()
+        assert(not ch2_chan:is_valid())
+
+        local get_name_calls2 = CallSink.new()
+        local create_calls2 = CallSink.new()
+        local on_msg_calls2 = CallSink.new()
+        local on_destroyed_calls2 = CallSink.new()
+
+        c2.register_channel_provider({
+            id = "test-provider",
+            display_name = "display name",
+            arguments = {
+                {
+                    id = "name",
+                    display_name = "Channel Name",
+                    kind = "text",
+                },
+            },
+            callbacks = {
+                get_name = get_name_calls2:wrap(function(args)
+                    return args.name
+                end),
+                create = create_calls2:wrap(function(...)
+                    return {
+                        on_send_message = on_msg_calls2:wrap(),
+                        on_destroyed = on_destroyed_calls2:wrap(),
+                    }
+                end),
+            },
+        })
+
+        get_name_calls2:assert_empty()
+        create_calls2:assert_one(ch:channel(), { arguments = { name = "foobar", other = "a" } })
+
+        get_name_calls:assert_empty()
+        create_calls:assert_empty()
+        on_msg_calls:assert_empty()
+        on_destroyed_calls:assert_empty()
+    end,
+
+    -- Check that erroring callbacks cause an empty channel to be created.
+    dialog_erroring = function()
+        local get_name_calls = CallSink.new()
+        local create_calls = CallSink.new()
+        c2.register_channel_provider({
+            id = "test-provider",
+            display_name = "display name",
+            arguments = {
+                {
+                    id = "name",
+                    display_name = "Channel Name",
+                    kind = "text",
+                },
+            },
+            callbacks = {
+                get_name = get_name_calls:wrap(function(args)
+                    if args.name == "nope" then
+                        error("nooo I can't do that")
+                    end
+                    return args.name
+                end),
+                create = create_calls:wrap(function(...)
+                    error("I am not ready yet")
+                end),
+            },
+        })
+
+        get_name_calls:assert_empty()
+        create_calls:assert_empty()
+
+        local ch = from_dialog("test-provider", { name = "nope" })
+        assert_deep_eq(ch:channel():get_type(), c2.ChannelType.None)
+        get_name_calls:assert_one({ name = "nope" })
+        create_calls:assert_empty()
+
+        local ch2 = from_dialog("test-provider", { name = "yes" })
+        assert_deep_eq(ch2:channel():get_type(), c2.ChannelType.None)
+        get_name_calls:assert_one({ name = "yes" })
+        create_calls:assert_one_with(function(args)
+            assert_deep_eq(#args, 2)
+            assert(not args[1]:is_valid())
+            assert_deep_eq(args[2], { arguments = { name = "yes" } })
+        end)
+    end,
+
+    -- Check that empty callbacks don't cause issues.
+    empty_callbacks = function()
+        c2.register_channel_provider({
+            id = "test-provider",
+            display_name = "display name",
+            arguments = {
+                {
+                    id = "name",
+                    display_name = "Channel Name",
+                    kind = "text",
+                },
+            },
+            callbacks = {
+                get_name = function(args)
+                    return args.name
+                end,
+                create = function(...)
+                    return {}
+                end,
+            },
+        })
+        local ch = from_dialog("test-provider", { name = "testing" })
+        assert_deep_eq(ch:channel():get_type(), c2.ChannelType.Plugin)
+        assert_deep_eq(ch:channel():count_messages(), 0)
+        ch:channel():send_message("abc")
+        assert_deep_eq(ch:channel():count_messages(), 0)
+        ch:clear() -- Should try to call on_destroyed.
+    end,
 }
 
 for name, fn in pairs(tests) do
-    local ok, res = pcall(fn)
+    local ok, res = xpcall(fn, debug.traceback)
 
     for i, chan in pairs(_owned_channels) do
         chan:clear()
@@ -264,6 +565,12 @@ local function _meta()
     ---@param tbl table
     ---@return c2test.OwnedChannel
     function c2test.OwnedChannel.from_split_table(tbl)
+        return {}
+    end
+    ---@param provider string
+    ---@param tbl table
+    ---@return c2test.OwnedChannel
+    function c2test.OwnedChannel.get_or_create_from_dialog(provider, tbl)
         return {}
     end
     ---@return table

@@ -24,8 +24,6 @@ using namespace Qt::Literals;
 
 namespace chatterino {
 
-using namespace Qt::Literals;
-
 namespace {
 
 ExpectedStr<QJsonArray> loadWindowArray(const QString &settingsPath)
@@ -180,7 +178,7 @@ IndirectChannel SplitDescriptor::decodeChannel() const
         case Channel::Type::Misc:
             return getApp()->getTwitch()->getChannelOrEmpty(this->channelName_);
         case Channel::Type::Plugin:
-#if CHATTERINO_HAVE_PLUGINS
+#ifdef CHATTERINO_HAVE_PLUGINS
             return getApp()->getPlugins()->getOrCreatePluginChannelFromSave({
                 .channelName = this->channelName_,
                 .pluginID = this->pluginID,
@@ -212,11 +210,13 @@ void SplitDescriptor::setChannel(const IndirectChannel &chan)
 
         case Channel::Type::Plugin: {
 #ifdef CHATTERINO_HAVE_PLUGINS
-            auto *pl = dynamic_cast<PluginChannel *>(chan.get().get());
-            this->channelName_ = pl->getName();
-            this->pluginID = pl->pluginID();
-            this->providerID = pl->providerID();
-            this->arguments = pl->arguments();
+            if (auto *pl = dynamic_cast<PluginChannel *>(chan.get().get()))
+            {
+                this->channelName_ = pl->getName();
+                this->pluginID = pl->pluginID();
+                this->providerID = pl->providerID();
+                this->arguments = pl->arguments();
+            }
 #endif
         }
         break;

@@ -9,9 +9,9 @@
 #    include "Application.hpp"
 #    include "common/QLogging.hpp"
 #    include "controllers/plugins/api/ChannelProviders.hpp"
+#    include "controllers/plugins/LuaMethodRef.hpp"
 #    include "controllers/plugins/Plugin.hpp"
 #    include "controllers/plugins/PluginController.hpp"
-#    include "controllers/plugins/SelfCallback.hpp"
 
 namespace chatterino {
 
@@ -28,8 +28,8 @@ public:
     void onDestroyed() const;
 
 private:
-    lua::SelfCallback onSendMessageFn;
-    lua::SelfCallback onDestroyedFn;
+    lua::LuaMethodRef onSendMessageFn;
+    lua::LuaMethodRef onDestroyedFn;
 };
 
 PluginChannelCallbacks::PluginChannelCallbacks(const lua::PluginWeakRef &owner,
@@ -114,6 +114,11 @@ bool PluginChannel::isOwnedBy(const lua::PluginWeakRef &ref) const
 bool PluginChannel::isOwnedBy(const Plugin &plugin) const
 {
     return this->owner_.isAlive() && this->owner_ == plugin.weakRef();
+}
+
+std::weak_ptr<lua::api::ChannelProvider> PluginChannel::provider() const
+{
+    return this->provider_;
 }
 
 ExpectedStr<void> PluginChannel::adopt(

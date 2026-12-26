@@ -1675,6 +1675,7 @@ class PluginChannelTest : public PluginTest,
 TEST_P(PluginChannelTest, Run)
 {
     this->configure();
+    ASSERT_TRUE(this->lua.has_value());
 
     sol::state_view &lua = *this->lua;
     ASSERT_FALSE(lua.get<std::optional<sol::table>>("c2test").has_value());
@@ -1717,6 +1718,19 @@ TEST_P(PluginChannelTest, Run)
             SplitDescriptor d;
             d.setChannel(IndirectChannel(chan.chan));
             return d.toJson();
+        },
+        "get_or_create_from_dialog",
+        [&](const QString &name, const QJsonObject &json) {
+            const auto &providers = this->rawpl->channelProviders();
+            auto it = providers.find(name);
+            if (it == providers.end())
+            {
+                throw std::runtime_error("no provider");
+            }
+            auto chan =
+                getApp()->getPlugins()->getOrCreatePluginChannelFromDialog(
+                    it->second, json);
+            return OwnedChannel(std::move(chan));
         },
         "channel",
         [](const OwnedChannel &chan) {

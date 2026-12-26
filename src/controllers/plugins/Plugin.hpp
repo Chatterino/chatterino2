@@ -19,6 +19,7 @@
 #    include <sol/forward.hpp>
 
 #    include <cassert>
+#    include <map>
 #    include <memory>
 #    include <optional>
 #    include <unordered_map>
@@ -116,8 +117,9 @@ public:
 
     lua::SignalCallback createCallback(sol::main_protected_function pfn);
 
+    // Using std::map to make the order deterministic in the UI.
     using ChannelProviderMap =
-        std::unordered_map<QString, std::shared_ptr<lua::api::ChannelProvider>>;
+        std::map<QString, std::shared_ptr<lua::api::ChannelProvider>>;
 
     const ChannelProviderMap &channelProviders() const;
 
@@ -140,7 +142,7 @@ public:
     bool hasHTTPPermissionFor(const QUrl &url);
     bool hasNetworkPermission() const;
 
-    void registerChannelProvider(
+    bool registerChannelProvider(
         std::shared_ptr<lua::api::ChannelProvider> provider);
 
     void log(lua_State *L, lua::api::LogLevel level, QDebug stream,
