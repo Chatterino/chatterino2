@@ -170,6 +170,7 @@ public:
 
     NotebookTab *getTab() const;
     Node *getBaseNode();
+    const Node *getBaseNode() const;
 
     void setTab(NotebookTab *tab);
     void hideResizeHandles();

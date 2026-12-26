@@ -800,6 +800,11 @@ SplitContainer::Node *SplitContainer::getBaseNode()
     return this->baseNode_.get();
 }
 
+const SplitContainer::Node *SplitContainer::getBaseNode() const
+{
+    return this->baseNode_.get();
+}
+
 NodeDescriptor SplitContainer::buildDescriptor() const
 {
     return this->buildDescriptorRecursively(this->baseNode_.get());
