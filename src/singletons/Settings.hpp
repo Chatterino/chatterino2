@@ -100,6 +100,12 @@ enum class TabStyle : std::uint8_t {
     Compact,
 };
 
+enum class EmoteIgnoreMatch : std::uint8_t {
+    NoMatch,
+    Name,
+    Regex,
+};
+
 enum class EmoteTooltipScale : std::uint8_t {
     Small,
     Medium,
@@ -824,6 +830,7 @@ public:
     SignalVector<ChannelLog> loggedChannels;
 
     bool isBlacklistedUser(const QString &username);
+    EmoteIgnoreMatch emoteIgnoreMatch(const QString &name);
     bool isEmoteIgnored(const QString &name);
     void setEmoteNameIgnored(const QString &name, bool ignored);
     bool isMutedChannel(const QString &channelName);

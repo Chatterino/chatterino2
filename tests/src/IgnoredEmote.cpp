@@ -56,6 +56,9 @@ TEST(IgnoredEmote, UncheckingRemovesDuplicateNames)
     settings.ignoredEmotes.append(IgnoredEmote{"forsenE", false});
     settings.ignoredEmotes.append(IgnoredEmote{"^forsenE$", true});
 
+    // Regex takes precedence over exact matches
+    EXPECT_EQ(settings.emoteIgnoreMatch("forsenE"), EmoteIgnoreMatch::Regex);
+
     settings.setEmoteNameIgnored("forsenE", false);
     ASSERT_EQ(settings.ignoredEmotes.raw().size(), 1);
     EXPECT_TRUE(settings.ignoredEmotes.raw().front().regex);

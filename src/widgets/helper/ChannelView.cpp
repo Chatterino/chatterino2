@@ -87,25 +87,16 @@ void addIgnoreEmoteAction(QMenu *menu, const Emote &emote, QStringView kind)
     if (kind == u"emote" && !emote.name.string.isEmpty())
     {
         const auto name = emote.name.string;
-        const auto entries = getSettings()->ignoredEmotes.readOnly();
-        const bool ignoredByRegex =
-            std::ranges::any_of(*entries, [&name](const auto &entry) {
-                return entry.regex && entry.isMatch(name);
-            });
-
-        if (ignoredByRegex)
+        const auto match = getSettings()->emoteIgnoreMatch(name);
+        if (match == EmoteIgnoreMatch::Regex)
         {
             menu->addAction("Ignored by regex")->setEnabled(false);
         }
         else
         {
-            const bool ignored =
-                std::ranges::any_of(*entries, [&name](const auto &entry) {
-                    return !entry.regex && entry.pattern == name;
-                });
             auto *action = menu->addAction("Ignore emote");
             action->setCheckable(true);
-            action->setChecked(ignored);
+            action->setChecked(match == EmoteIgnoreMatch::Name);
             QObject::connect(
                 action, &QAction::triggered, menu, [name](bool checked) {
                     getSettings()->setEmoteNameIgnored(name, checked);

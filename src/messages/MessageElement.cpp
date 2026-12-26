@@ -310,14 +310,7 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
     auto textCtx = ctx;
     textCtx.flags = MessageElementFlag::Misc;
     this->textElement_->setTrailingSpace(this->hasTrailingSpace());
-    if (ignored)
-    {
-        this->textElement_->addToContainer(container, textCtx, *this);
-    }
-    else
-    {
-        this->textElement_->addToContainer(container, textCtx);
-    }
+    this->textElement_->addToContainer(container, textCtx, *this);
 }
 
 MessageLayoutElement *EmoteElement::makeImageLayoutElement(

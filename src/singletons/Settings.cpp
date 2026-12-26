@@ -994,12 +994,28 @@ bool Settings::isBlacklistedUser(const QString &username)
     return false;
 }
 
+EmoteIgnoreMatch Settings::emoteIgnoreMatch(const QString &name)
+{
+    auto match = EmoteIgnoreMatch::NoMatch;
+    const auto entries = this->ignoredEmotes.readOnly();
+    for (const auto &entry : *entries)
+    {
+        if (entry.isMatch(name))
+        {
+            // Removing an exact match won't unignore an emote matched by regex
+            if (entry.regex)
+            {
+                return EmoteIgnoreMatch::Regex;
+            }
+            match = EmoteIgnoreMatch::Name;
+        }
+    }
+    return match;
+}
+
 bool Settings::isEmoteIgnored(const QString &name)
 {
-    const auto entries = this->ignoredEmotes.readOnly();
-    return std::ranges::any_of(*entries, [&name](const auto &entry) {
-        return entry.isMatch(name);
-    });
+    return this->emoteIgnoreMatch(name) != EmoteIgnoreMatch::NoMatch;
 }
 
 void Settings::setEmoteNameIgnored(const QString &name, bool ignored)

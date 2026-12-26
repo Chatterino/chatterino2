@@ -30,11 +30,29 @@ namespace chatterino {
 using namespace literals;
 
 static void addPhrasesTab(LayoutCreator<QVBoxLayout> box);
-namespace {
-void addEmotesTab(LayoutCreator<QVBoxLayout> layout);
-}  // namespace
 static void addUsersTab(IgnoresPage &page, LayoutCreator<QVBoxLayout> box,
                         QStringListModel &model);
+
+namespace {
+void addEmotesTab(LayoutCreator<QVBoxLayout> layout)
+{
+    layout.emplace<QLabel>("Ignored emotes are shown as text. "
+                           "Names are case-sensitive.");
+    auto *view = layout
+                     .emplace<EditableModelView>(
+                         (new IgnoredEmoteModel(nullptr))
+                             ->initialized(&getSettings()->ignoredEmotes))
+                     .getElement();
+    view->setTitles({"Name", "Regex"});
+    view->getTableView()->horizontalHeader()->setSectionResizeMode(
+        0, QHeaderView::Stretch);
+    view->addRegexHelpLink();
+
+    std::ignore = view->addButtonPressed.connect([] {
+        getSettings()->ignoredEmotes.append(IgnoredEmote{"emote", false});
+    });
+}
+}  // namespace
 
 IgnoresPage::IgnoresPage()
 {
@@ -82,27 +100,6 @@ void addPhrasesTab(LayoutCreator<QVBoxLayout> layout)
         });
     });
 }
-
-namespace {
-void addEmotesTab(LayoutCreator<QVBoxLayout> layout)
-{
-    layout.emplace<QLabel>("Ignored emotes are shown as text. "
-                           "Names are case-sensitive.");
-    auto *view = layout
-                     .emplace<EditableModelView>(
-                         (new IgnoredEmoteModel(nullptr))
-                             ->initialized(&getSettings()->ignoredEmotes))
-                     .getElement();
-    view->setTitles({"Name", "Regex"});
-    view->getTableView()->horizontalHeader()->setSectionResizeMode(
-        0, QHeaderView::Stretch);
-    view->addRegexHelpLink();
-
-    std::ignore = view->addButtonPressed.connect([] {
-        getSettings()->ignoredEmotes.append(IgnoredEmote{"emote", false});
-    });
-}
-}  // namespace
 
 void addUsersTab(IgnoresPage &page, LayoutCreator<QVBoxLayout> users,
                  QStringListModel &userModel)

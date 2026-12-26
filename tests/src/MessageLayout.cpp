@@ -160,7 +160,8 @@ TEST(EmoteElement, UnavailableImageUsesTextLayout)
     auto emote = std::make_shared<Emote>();
     emote->name = EmoteName{"forsenE"};
     MessageBuilder builder;
-    builder.emplace<EmoteElement>(emote, MessageElementFlag::Emote);
+    auto *source =
+        builder.emplace<EmoteElement>(emote, MessageElementFlag::Emote);
     MessageLayout layout(builder.release());
     MessageColors colors;
     layout.layout(
@@ -175,8 +176,8 @@ TEST(EmoteElement, UnavailableImageUsesTextLayout)
 
     const auto *element =
         layout.getElementAt(QPoint(WIDTH / 20, layout.getHeight() / 2));
-    // An unavailable image uses the ordinary text fallback.
+    // Emotes with unavailable images still have emote context menu actions
     ASSERT_NE(dynamic_cast<const TextLayoutElement *>(element), nullptr);
     EXPECT_FALSE(element->isImage());
-    EXPECT_FALSE(element->getFlags().has(MessageElementFlag::EmoteImage));
+    EXPECT_EQ(&element->getCreator(), source);
 }
