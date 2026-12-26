@@ -240,9 +240,10 @@ std::unique_ptr<MessageElement> CircularImageElement::clone() const
 
 // EMOTE
 EmoteElement::EmoteElement(const EmotePtr &emote, MessageElementFlags flags,
-                           const MessageColor &textElementColor)
+                           const MessageColor &textElementColor, bool ignored)
     : MessageElement(flags)
     , textColor_(textElementColor)
+    , ignored_(ignored)
     , emote_(emote)
 {
     this->setTooltip(emote->tooltip.string);
@@ -251,6 +252,12 @@ EmoteElement::EmoteElement(const EmotePtr &emote, MessageElementFlags flags,
 EmotePtr EmoteElement::getEmote() const
 {
     return this->emote_;
+}
+
+bool EmoteElement::isIgnored() const
+{
+    return this->ignored_ &&
+           !this->getFlags().has(MessageElementFlag::AlwaysShow);
 }
 
 EmoteElement *EmoteElement::setGigantified(bool gigantified)
@@ -267,7 +274,8 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
         return;
     }
 
-    if (ctx.flags.has(MessageElementFlag::EmoteImage))
+    const bool ignored = this->isIgnored();
+    if (ctx.flags.has(MessageElementFlag::EmoteImage) && !ignored)
     {
         const auto gigantifiedScale =
             this->gigantified_ ? getSettings()->gigantifiedEmoteScale.getValue()
@@ -301,7 +309,8 @@ void EmoteElement::addToContainer(MessageLayoutContainer &container,
 
     auto textCtx = ctx;
     textCtx.flags = MessageElementFlag::Misc;
-    this->textElement_->addToContainer(container, textCtx);
+    this->textElement_->setTrailingSpace(this->hasTrailingSpace());
+    this->textElement_->addToContainer(container, textCtx, *this);
 }
 
 MessageLayoutElement *EmoteElement::makeImageLayoutElement(
@@ -351,8 +360,8 @@ std::string_view EmoteElement::type() const
 
 std::unique_ptr<MessageElement> EmoteElement::clone() const
 {
-    auto elem = std::make_unique<EmoteElement>(this->emote_, this->getFlags(),
-                                               this->textColor_);
+    auto elem = std::make_unique<EmoteElement>(
+        this->emote_, this->getFlags(), this->textColor_, this->ignored_);
     elem->gigantified_ = this->gigantified_;
     elem->cloneFrom(*this);
     return elem;
@@ -761,6 +770,13 @@ TextElement::TextElement(TextElement::CloneConstructorTag /*hack*/,
 void TextElement::addToContainer(MessageLayoutContainer &container,
                                  const MessageLayoutContext &ctx)
 {
+    this->addToContainer(container, ctx, *this);
+}
+
+void TextElement::addToContainer(MessageLayoutContainer &container,
+                                 const MessageLayoutContext &ctx,
+                                 MessageElement &creator)
+{
     auto *app = getApp();
 
     if (this->matchesFlags(ctx.flags))
@@ -783,7 +799,7 @@ void TextElement::addToContainer(MessageLayoutContainer &container,
                 }
 
                 auto *e = new TextLayoutElement(
-                    *this, text, QSizeF(width, metrics.height()), color,
+                    creator, text, QSizeF(width, metrics.height()), color,
                     this->style_, container.getScale());
                 e->setTrailingSpace(hasTrailingSpace);
                 e->setText(text);

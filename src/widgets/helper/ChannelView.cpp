@@ -82,8 +82,34 @@ using namespace chatterino;
 
 constexpr int SCROLLBAR_PADDING = 8;
 
+void addIgnoreEmoteAction(QMenu *menu, const Emote &emote, QStringView kind)
+{
+    if (kind == u"emote" && !emote.name.string.isEmpty())
+    {
+        const auto name = emote.name.string;
+        const auto match = getSettings()->emoteIgnoreMatch(name);
+        if (match == EmoteIgnoreMatch::Regex)
+        {
+            menu->addAction("Ignored by regex")->setEnabled(false);
+        }
+        else
+        {
+            auto *action = menu->addAction("Ignore emote");
+            action->setCheckable(true);
+            action->setChecked(match == EmoteIgnoreMatch::Name);
+            QObject::connect(
+                action, &QAction::triggered, menu, [name](bool checked) {
+                    getSettings()->setEmoteNameIgnored(name, checked);
+                });
+        }
+        menu->addSeparator();
+    }
+}
+
 void addEmoteContextMenuItems(QMenu *menu, const Emote &emote, QStringView kind)
 {
+    addIgnoreEmoteAction(menu, emote, kind);
+
     auto *openAction = menu->addAction("&Open");
     auto *openMenu = new QMenu(menu);
     openAction->setMenu(openMenu);
@@ -157,24 +183,37 @@ void addImageContextMenuItems(QMenu *menu,
     }
 
     // Emote actions
+    const auto *emoteElement = dynamic_cast<const EmoteElement *>(&creator);
     if (creatorFlags.hasAny(
-            {MessageElementFlag::EmoteImage, MessageElementFlag::EmojiImage}))
+            {MessageElementFlag::EmoteImage, MessageElementFlag::EmojiImage}) ||
+        (emoteElement != nullptr && emoteElement->isIgnored()))
     {
-        if (const auto *emoteElement =
-                dynamic_cast<const EmoteElement *>(&creator))
+        if (emoteElement != nullptr)
         {
-            addEmoteContextMenuItems(menu, *emoteElement->getEmote(), u"emote");
+            const QStringView kind =
+                creatorFlags.has(MessageElementFlag::EmojiImage) ? u"emoji"
+                                                                 : u"emote";
+            addEmoteContextMenuItems(menu, *emoteElement->getEmote(), kind);
         }
         else if (const auto *layeredElement =
                      dynamic_cast<const LayeredEmoteElement *>(&creator))
         {
             // Give each emote its own submenu
+            const auto &layers = layeredElement->getEmotes();
+            if (!layers.empty() &&
+                layers.back().flags.has(MessageElementFlag::EmoteImage))
+            {
+                addIgnoreEmoteAction(menu, *layers.back().ptr, u"emote");
+            }
             for (auto &emote : layeredElement->getUniqueEmotes())
             {
                 auto *emoteAction = menu->addAction(emote.ptr->name.string);
                 auto *emoteMenu = new QMenu(menu);
                 emoteAction->setMenu(emoteMenu);
-                addEmoteContextMenuItems(emoteMenu, *emote.ptr, u"emote");
+                const QStringView kind =
+                    emote.flags.has(MessageElementFlag::EmojiImage) ? u"emoji"
+                                                                    : u"emote";
+                addEmoteContextMenuItems(emoteMenu, *emote.ptr, kind);
             }
         }
     }
@@ -2325,7 +2364,7 @@ void ChannelView::mouseMoveEvent(QMouseEvent *event)
             {
                 auto scale = getSettings()->emoteTooltipScale.getEnum();
                 this->tooltipWidget_->setOne(TooltipEntry::scaled(
-                    showThumbnail
+                    showThumbnail && !emoteElement->isIgnored()
                         ? emoteElement->getEmote()->images.getImage(3.0)
                         : nullptr,
                     element->getTooltip(), getTooltipScale(scale)));
