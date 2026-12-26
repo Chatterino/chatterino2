@@ -42,7 +42,7 @@ jobs:
           echo "mem_mb=$MEM_MB" >> $GITHUB_OUTPUT
 
       - name: Build using FreeBSD
-        uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.6.0
+        uses: vmactions/freebsd-vm@ce0e1b31d546d0c27ad43c9ec18f10bca2487915 # v1.6.1
         with:
           envs: "C2_ENABLE_LTO"
           release: "14.4"
@@ -50,7 +50,7 @@ jobs:
           mem: ${{ steps.mem.outputs.mem_mb }}
           cache-after-prepare: true
           prepare: |
-            pkg install -y boost-libs git libnotify qt6-base qt6-svg qt6-5compat qt6-imageformats qtkeychain-qt6 cmake pkgconf
+            pkg install -y boost-libs git libnotify qt6-base qt6-svg qt6-5compat qt6-imageformats cmake pkgconf
           run: |
             git config --global --add safe.directory "$GITHUB_WORKSPACE"
             git submodule init
@@ -65,7 +65,6 @@ jobs:
                 -DCMAKE_CXX_FLAGS="-O2 -pipe -fstack-protector-strong -fno-strict-aliasing  " \
                 -DLINK_OPTIONS="-fstack-protector-strong" \
                 -DCMAKE_INSTALL_PREFIX="/usr/local" \
-                -DUSE_SYSTEM_QTKEYCHAIN="ON" \
                 -DCMAKE_BUILD_TYPE="release" \
                 -DCMAKE_EXPORT_COMPILE_COMMANDS="ON" \
                 -DSKIP_JSON_GENERATION="ON" \

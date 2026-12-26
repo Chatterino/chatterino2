@@ -24,6 +24,7 @@
 #    include "controllers/plugins/api/JSON.hpp"
 #    include "controllers/plugins/api/Menu.hpp"
 #    include "controllers/plugins/api/Message.hpp"
+#    include "controllers/plugins/api/TwitchAccountRef.hpp"
 #    include "controllers/plugins/api/WebSocket.hpp"
 #    include "controllers/plugins/api/WindowManager.hpp"
 #    include "controllers/plugins/LuaAPI.hpp"
@@ -36,7 +37,7 @@
 #    include "singletons/Settings.hpp"
 #    include "singletons/WindowManager.hpp"
 #    include "util/Variant.hpp"
-#    include "widgets/splits/SplitContainer.hpp"
+#    include "widgets/splits/SplitContainerNode.hpp"
 #    include "widgets/Window.hpp"
 
 #    include <lauxlib.h>
@@ -262,6 +263,7 @@ void PluginController::initSol(sol::state_view &lua, Plugin *plugin)
     lua::api::message::createUserType(c2);
     lua::api::images::createUserTypes(c2);
     lua::api::createAccounts(c2);
+    lua::api::TwitchAccountRef::createUserType(c2);
     lua::api::windowmanager::createUserTypes(c2);
     lua::api::channelproviders::createUserTypes(c2);
     lua::api::datetime::createUserTypes(c2);
@@ -278,7 +280,7 @@ void PluginController::initSol(sol::state_view &lua, Plugin *plugin)
     c2["LinkType"] =
         lua::createEnumTable<lua::api::message::ExposedLinkType>(lua);
     c2["SplitContainerNodeType"] =
-        lua::createEnumTable<SplitContainer::Node::Type>(lua);
+        lua::createEnumTable<SplitContainerNode::Type>(lua);
     c2["WindowType"] = lua::createEnumTable<WindowType>(lua);
 
     c2["windows"] = getApp()->getWindows();
