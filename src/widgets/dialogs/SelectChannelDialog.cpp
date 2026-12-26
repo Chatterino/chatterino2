@@ -339,8 +339,8 @@ void SelectChannelDialog::setSelectedChannel(
                     if (idx >= 0)
                     {
                         this->ui_.pluginProviderBox->setCurrentIndex(idx);
-                        this->applyChannelProviderArguments(pc->arguments());
                         this->ui_.notebook->select(this->ui_.pluginPage);
+                        this->applyChannelProviderArguments(pc->arguments());
                     }
                 }
             }
@@ -611,6 +611,7 @@ void SelectChannelDialog::refreshChannelProviderWidgets()
     this->pluginControlCallbacks.clear();
 
     // Clear previous widgets.
+    this->ui_.firstPluginProviderAction = nullptr;
     auto *layout = this->ui_.pluginProviderArgumentsLayout;
     while (layout->count() > 0)
     {
@@ -631,13 +632,20 @@ void SelectChannelDialog::refreshChannelProviderWidgets()
         layout->addRow(new QLabel(provider->description()));
     }
 
+    bool first = true;
     for (const auto &arg : provider->arguments())
     {
         QWidget *actionWidget = this->createChannelProviderArgumentWidget(arg);
-
         auto *label = new QLabel(arg.displayName);
         label->setToolTip(arg.tooltip);
+
         layout->addRow(label, actionWidget);
+        if (first)
+        {
+            this->ui_.firstPluginProviderAction = actionWidget;
+            actionWidget->setFocus();
+            first = false;
+        }
     }
 }
 
@@ -658,6 +666,16 @@ void SelectChannelDialog::applyChannelProviderArguments(
     {
         fns.applyFromArguments(arguments);
     }
+
+    if (QWidget *first = this->ui_.firstPluginProviderAction)
+    {
+        first->setFocus();
+        // Try to select the text in text boxes (best effort).
+        if (auto *edit = qobject_cast<QLineEdit *>(first))
+        {
+            edit->selectAll();
+        }
+    }
 }
 
 QWidget *SelectChannelDialog::createChannelProviderArgumentWidget(
@@ -670,6 +688,7 @@ QWidget *SelectChannelDialog::createChannelProviderArgumentWidget(
             [&](const TextSpec &text) -> QWidget * {
                 auto *edit = new QLineEdit(text.defaultValue);
                 edit->setPlaceholderText(text.placeholder);
+                edit->selectAll();
 
                 auto fromArgs = [ptr = QPointer(edit),
                                  id = arg.id](const QJsonObject &obj) {

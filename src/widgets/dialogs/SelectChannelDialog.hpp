@@ -102,6 +102,7 @@ private:
 
         QComboBox *pluginProviderBox;
         QFormLayout *pluginProviderArgumentsLayout;
+        QWidget *firstPluginProviderAction;
     } ui_{};
 
     EventFilter tabFilter_;
