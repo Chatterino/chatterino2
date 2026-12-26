@@ -69,7 +69,7 @@ private:
     std::shared_ptr<Logger> log;
     boost::asio::ip::tcp::resolver resolver;
     boost::beast::websocket::stream<
-        boost::beast::ssl_stream<boost::beast::tcp_stream>>
+        boost::asio::ssl::stream<boost::beast::tcp_stream>>
         ws;
     boost::beast::flat_buffer buffer;
     std::string host;
