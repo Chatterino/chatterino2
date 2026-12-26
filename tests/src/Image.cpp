@@ -152,12 +152,12 @@ TEST(Image, DynamicFramesNeedSharedTimerTicks)
 
 TEST(Image, DynamicFramesPauseOffScreenAndResume)
 {
-    // Dynamic frames pause when they have not been painted for over 1 second.
+    // Dynamic frames pause when they have not been painted for over 100 ms.
     MockApplication app;
     detail::Frames frames(readImage(":/loop.gif"));
     auto &timer = *app.emotes.getGIFTimer();
     ASSERT_TRUE(advanceTo(frames, timer, Qt::blue));
-    QThread::msleep(1100);
+    QThread::msleep(150);
     timer.signal.invoke();
     EXPECT_TRUE(hasColor(frames, Qt::blue));
     // Painting the image again allows playback to resume.
@@ -265,6 +265,12 @@ TEST(Image, DynamicFramesUseAnimationSettings)
     detail::Frames frames(readImage(":/once.gif"));
     auto *timer = app.emotes.getGIFTimer();
     timer->initialize();
+    // Keep the image visible while testing the animation settings
+    QTimer paintTimer;
+    QObject::connect(&paintTimer, &QTimer::timeout, &paintTimer, [&frames] {
+        frames.onPaint(std::chrono::steady_clock::now());
+    });
+    paintTimer.start(GIF_FRAME_LENGTH);
     frames.onPaint(std::chrono::steady_clock::now());
     const auto wait = [] {
         QEventLoop loop;

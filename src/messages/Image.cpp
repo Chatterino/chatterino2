@@ -36,7 +36,7 @@ const auto IMAGE_POOL_CLEANUP_INTERVAL = std::chrono::minutes(1);
 const auto IMAGE_POOL_IMAGE_LIFETIME = std::chrono::minutes(10);
 
 // Stop decoding dynamic frames shortly after they are no longer painted.
-const auto DYNAMIC_FRAMES_PAUSE_AFTER = std::chrono::seconds(1);
+const auto DYNAMIC_FRAMES_PAUSE_AFTER = std::chrono::milliseconds(100);
 // Dynamic frames retain the encoded file for playback, so limit it separately
 // from the decoded frame size.
 constexpr int MAX_DYNAMIC_IMAGE_DATA_BYTES = 20 * 1024 * 1024;
