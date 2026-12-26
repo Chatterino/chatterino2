@@ -174,7 +174,165 @@ TEST(LuaUtilitiesFunctionRef, specialMembers)
     ASSERT_FALSE(fnFooCopyAssigned.tryCall<void>({}));
     ASSERT_EQ(called, 8);
 }
+
+TEST(LuaUtilitiesFunctionRef, expired)
+{
+    testlib::PluginApplication app;
+
+    auto *plugin1 = app.loadPlugin("plugin1");
+    auto weak = plugin1->weakRef();
+    std::optional state = plugin1->state();
+
+    state->safe_script(R"(
+        function foo() end
+        function bar() end
+        function baz() end
+    )");
+
+    LuaFunctionRef fnFoo(weak, (*state)["foo"]);
+    LuaFunctionRef fnBar(weak, (*state)["bar"]);
+    LuaFunctionRef fnBaz(weak, (*state)["baz"]);
+
+    LuaFunctionRef copyConstructed(fnFoo);
+    LuaFunctionRef copyAssigned;
+    copyAssigned = fnFoo;
+    LuaFunctionRef moveConstructed(std::move(fnBar));
+    LuaFunctionRef moveAssigned;
+    moveAssigned = std::move(fnBaz);
+
+    ASSERT_TRUE(fnFoo.isAlive());
+    ASSERT_FALSE(fnBar.isAlive());
+    ASSERT_FALSE(fnBaz.isAlive());
+    ASSERT_TRUE(copyConstructed.isAlive());
+    ASSERT_TRUE(copyAssigned.isAlive());
+    ASSERT_TRUE(moveConstructed.isAlive());
+    ASSERT_TRUE(moveAssigned.isAlive());
+
+    state.reset();
+    app.removePlugin("plugin1");
+
+    LuaFunctionRef copyConstructed2 = fnFoo;
+    LuaFunctionRef copyAssigned2;
+    copyAssigned2 = fnFoo;
+    LuaFunctionRef moveConstructed2(std::move(moveConstructed));
+    LuaFunctionRef moveAssigned2;
+    moveAssigned2 = std::move(moveAssigned);
+
+    ASSERT_FALSE(fnFoo.isAlive());
+    ASSERT_FALSE(fnBar.isAlive());
+    ASSERT_FALSE(fnBaz.isAlive());
+    ASSERT_FALSE(copyConstructed.isAlive());
+    ASSERT_FALSE(copyAssigned.isAlive());
+    ASSERT_FALSE(moveConstructed.isAlive());
+    ASSERT_FALSE(moveAssigned.isAlive());
+    ASSERT_FALSE(copyConstructed2.isAlive());
+    ASSERT_FALSE(copyAssigned2.isAlive());
+    ASSERT_FALSE(moveConstructed2.isAlive());
+    ASSERT_FALSE(moveAssigned2.isAlive());
+
+    ASSERT_FALSE(fnFoo.tryCall<void>({}));
+    ASSERT_FALSE(fnBar.tryCall<void>({}));
+    ASSERT_FALSE(fnBaz.tryCall<void>({}));
+    ASSERT_FALSE(copyConstructed.tryCall<void>({}));
+    ASSERT_FALSE(copyAssigned.tryCall<void>({}));
+    ASSERT_FALSE(moveConstructed.tryCall<void>({}));
+    ASSERT_FALSE(moveAssigned.tryCall<void>({}));
+    ASSERT_FALSE(copyConstructed2.tryCall<void>({}));
+    ASSERT_FALSE(copyAssigned2.tryCall<void>({}));
+    ASSERT_FALSE(moveConstructed2.tryCall<void>({}));
+    ASSERT_FALSE(moveAssigned2.tryCall<void>({}));
+}
 // NOLINTEND(bugprone-use-after-move)
+
+TEST(LuaUtilitiesFunctionRef, gcReleased)
+{
+    testlib::PluginApplication app;
+
+    auto *plugin1 = app.loadPlugin("plugin1");
+    auto weak1 = plugin1->weakRef();
+    std::optional state1 = plugin1->state();
+
+    state1->safe_script(R"(
+        weak_refs = setmetatable({}, { __mode = "v" })
+        function make_fn(key)
+            local up = {}
+            local fn = function()
+                return up ~= nil
+            end
+            weak_refs[key] = fn
+            return fn
+        end
+        function has_ref(key)
+            collectgarbage("collect")
+            return weak_refs[key] ~= nil
+        end
+    )");
+
+    auto makeFn = [&](const char *key) {
+        return LuaFunctionRef(weak1, (*state1)["make_fn"](key));
+    };
+    auto hasRef = [&](const char *key) -> bool {
+        return (*state1)["has_ref"](key);
+    };
+
+    // Destructor releases reference.
+    {
+        auto fn = makeFn("dtor");
+        ASSERT_TRUE(fn.isAlive());
+        ASSERT_TRUE(hasRef("dtor"));
+    }
+    ASSERT_FALSE(hasRef("dtor"));
+
+    // reset() releases reference.
+    {
+        auto fn = makeFn("reset");
+        ASSERT_TRUE(hasRef("reset"));
+        fn.reset();
+        ASSERT_FALSE(fn.isAlive());
+        ASSERT_FALSE(hasRef("reset"));
+    }
+
+    // Assigning a default-constructed ref onto a live ref releases the old ref.
+    {
+        auto fn = makeFn("assign_default");
+        ASSERT_TRUE(hasRef("assign_default"));
+        fn = LuaFunctionRef{};
+        ASSERT_FALSE(fn.isAlive());
+        ASSERT_FALSE(hasRef("assign_default"));
+    }
+
+    // Assigning an expired ref from another plugin onto a live ref releases
+    // the live ref, and assigning a live ref onto an expired ref works.
+    {
+        auto *plugin2 = app.loadPlugin("plugin2");
+        auto weak2 = plugin2->weakRef();
+        std::optional state2 = plugin2->state();
+        state2->safe_script("function other() end");
+
+        LuaFunctionRef expiredFromPlugin2(weak2, (*state2)["other"]);
+        ASSERT_TRUE(expiredFromPlugin2.isAlive());
+        state2.reset();
+        app.removePlugin("plugin2");
+        ASSERT_FALSE(expiredFromPlugin2.isAlive());
+
+        auto live = makeFn("assign_expired");
+        ASSERT_TRUE(hasRef("assign_expired"));
+        live = expiredFromPlugin2;
+        ASSERT_FALSE(live.isAlive());
+        ASSERT_FALSE(hasRef("assign_expired"));
+
+        auto live2 = makeFn("expired_to_live");
+        expiredFromPlugin2 = live2;
+        ASSERT_TRUE(expiredFromPlugin2.isAlive());
+        ASSERT_EQ(expiredFromPlugin2.tryCall<bool>({}), true);
+        live2.reset();
+        ASSERT_TRUE(hasRef("expired_to_live"));
+        expiredFromPlugin2.reset();
+        ASSERT_FALSE(hasRef("expired_to_live"));
+    }
+
+    state1.reset();
+}
 
 // MARK: SignalCallback
 
@@ -464,6 +622,208 @@ TEST(LuaUtilitiesMethodRef, specialMembers)
     ASSERT_FALSE(fnFooCopyAssigned.tryCall<void>({}));
     ASSERT_EQ(called, 8);
 }
+
+TEST(LuaUtilitiesMethodRef, expired)
+{
+    testlib::PluginApplication app;
+
+    auto *plugin1 = app.loadPlugin("plugin1");
+    auto weak = plugin1->weakRef();
+    std::optional state = plugin1->state();
+
+    state->safe_script(R"(
+        tbl = {}
+        function tbl:foo() end
+        function tbl:bar() end
+        function tbl:baz() end
+    )");
+
+    LuaMethodRef fnFoo(weak, (*state)["tbl"]["foo"], (*state)["tbl"]);
+    LuaMethodRef fnBar(weak, (*state)["tbl"]["bar"], (*state)["tbl"]);
+    LuaMethodRef fnBaz(weak, (*state)["tbl"]["baz"], (*state)["tbl"]);
+
+    LuaMethodRef copyConstructed(fnFoo);
+    LuaMethodRef copyAssigned;
+    copyAssigned = fnFoo;
+    LuaMethodRef moveConstructed(std::move(fnBar));
+    LuaMethodRef moveAssigned;
+    moveAssigned = std::move(fnBaz);
+
+    ASSERT_TRUE(fnFoo.isAlive());
+    ASSERT_FALSE(fnBar.isAlive());
+    ASSERT_FALSE(fnBaz.isAlive());
+    ASSERT_TRUE(copyConstructed.isAlive());
+    ASSERT_TRUE(copyAssigned.isAlive());
+    ASSERT_TRUE(moveConstructed.isAlive());
+    ASSERT_TRUE(moveAssigned.isAlive());
+
+    state.reset();
+    app.removePlugin("plugin1");
+
+    LuaMethodRef copyConstructed2 = fnFoo;
+    LuaMethodRef copyAssigned2;
+    copyAssigned2 = fnFoo;
+    LuaMethodRef moveConstructed2(std::move(moveConstructed));
+    LuaMethodRef moveAssigned2;
+    moveAssigned2 = std::move(moveAssigned);
+
+    ASSERT_FALSE(fnFoo.isAlive());
+    ASSERT_FALSE(fnBar.isAlive());
+    ASSERT_FALSE(fnBaz.isAlive());
+    ASSERT_FALSE(copyConstructed.isAlive());
+    ASSERT_FALSE(copyAssigned.isAlive());
+    ASSERT_FALSE(moveConstructed.isAlive());
+    ASSERT_FALSE(moveAssigned.isAlive());
+    ASSERT_FALSE(copyConstructed2.isAlive());
+    ASSERT_FALSE(copyAssigned2.isAlive());
+    ASSERT_FALSE(moveConstructed2.isAlive());
+    ASSERT_FALSE(moveAssigned2.isAlive());
+
+    ASSERT_FALSE(fnFoo.tryCall<void>({}));
+    ASSERT_FALSE(fnBar.tryCall<void>({}));
+    ASSERT_FALSE(fnBaz.tryCall<void>({}));
+    ASSERT_FALSE(copyConstructed.tryCall<void>({}));
+    ASSERT_FALSE(copyAssigned.tryCall<void>({}));
+    ASSERT_FALSE(moveConstructed.tryCall<void>({}));
+    ASSERT_FALSE(moveAssigned.tryCall<void>({}));
+    ASSERT_FALSE(copyConstructed2.tryCall<void>({}));
+    ASSERT_FALSE(copyAssigned2.tryCall<void>({}));
+    ASSERT_FALSE(moveConstructed2.tryCall<void>({}));
+    ASSERT_FALSE(moveAssigned2.tryCall<void>({}));
+}
 // NOLINTEND(bugprone-use-after-move)
+
+TEST(LuaUtilitiesMethodRef, gcReleased)
+{
+    testlib::PluginApplication app;
+
+    auto *plugin1 = app.loadPlugin("plugin1");
+    auto weak1 = plugin1->weakRef();
+    std::optional state1 = plugin1->state();
+
+    state1->safe_script(R"(
+        weak_refs = setmetatable({}, { __mode = "v" })
+        function make_obj(prefix)
+            local obj = {}
+            local fn = function(self)
+                return self == obj
+            end
+            obj.fn = fn
+            weak_refs[prefix .. "_self"] = obj
+            weak_refs[prefix .. "_fn"] = fn
+            return obj
+        end
+        function make_fn(key)
+            local up = {}
+            local fn = function()
+                return up ~= nil
+            end
+            weak_refs[key] = fn
+            return fn
+        end
+        function has_ref(key)
+            collectgarbage("collect")
+            return weak_refs[key] ~= nil
+        end
+    )");
+
+    auto makeMethod = [&](const char *prefix) {
+        sol::table obj = (*state1)["make_obj"](prefix);
+        return LuaMethodRef(weak1, obj["fn"], obj);
+    };
+    auto hasRef = [&](const char *key) -> bool {
+        return (*state1)["has_ref"](key);
+    };
+
+    // Constructing with an invalid function must not leak `self`.
+    {
+        sol::table obj = (*state1)["make_obj"]("invalid_fn");
+        LuaMethodRef ref(weak1, sol::main_protected_function{}, obj);
+        ASSERT_FALSE(ref.isAlive());
+        obj.reset();
+        ASSERT_FALSE(hasRef("invalid_fn_self"));
+        ASSERT_FALSE(hasRef("invalid_fn_fn"));
+    }
+
+    // Constructing with an invalid `self` must not leak `pfn`.
+    {
+        LuaMethodRef ref(weak1, (*state1)["make_fn"]("invalid_self_fn"),
+                         sol::main_reference{});
+        ASSERT_FALSE(ref.isAlive());
+        ASSERT_FALSE(hasRef("invalid_self_fn"));
+    }
+
+    // Destructor releases both `self` and `fn`.
+    {
+        auto ref = makeMethod("dtor");
+        ASSERT_TRUE(ref.isAlive());
+        ASSERT_TRUE(hasRef("dtor_self"));
+        ASSERT_TRUE(hasRef("dtor_fn"));
+    }
+    ASSERT_FALSE(hasRef("dtor_self"));
+    ASSERT_FALSE(hasRef("dtor_fn"));
+
+    // reset() releases both `self` and `fn`.
+    {
+        auto ref = makeMethod("reset");
+        ASSERT_TRUE(hasRef("reset_self"));
+        ASSERT_TRUE(hasRef("reset_fn"));
+        ref.reset();
+        ASSERT_FALSE(ref.isAlive());
+        ASSERT_FALSE(hasRef("reset_self"));
+        ASSERT_FALSE(hasRef("reset_fn"));
+    }
+
+    // Assigning a default-constructed ref onto a live ref releases old refs.
+    {
+        auto ref = makeMethod("assign_default");
+        ASSERT_TRUE(hasRef("assign_default_self"));
+        ASSERT_TRUE(hasRef("assign_default_fn"));
+        ref = LuaMethodRef{};
+        ASSERT_FALSE(ref.isAlive());
+        ASSERT_FALSE(hasRef("assign_default_self"));
+        ASSERT_FALSE(hasRef("assign_default_fn"));
+    }
+
+    // Assigning an expired ref from another plugin onto a live ref releases
+    // the live refs, and assigning a live ref onto an expired ref works.
+    {
+        auto *plugin2 = app.loadPlugin("plugin2");
+        auto weak2 = plugin2->weakRef();
+        std::optional state2 = plugin2->state();
+        state2->safe_script(R"(
+            tbl = {}
+            function tbl:other() end
+        )");
+
+        LuaMethodRef expiredFromPlugin2(weak2, (*state2)["tbl"]["other"],
+                                        (*state2)["tbl"]);
+        ASSERT_TRUE(expiredFromPlugin2.isAlive());
+        state2.reset();
+        app.removePlugin("plugin2");
+        ASSERT_FALSE(expiredFromPlugin2.isAlive());
+
+        auto live = makeMethod("assign_expired");
+        ASSERT_TRUE(hasRef("assign_expired_self"));
+        ASSERT_TRUE(hasRef("assign_expired_fn"));
+        live = expiredFromPlugin2;
+        ASSERT_FALSE(live.isAlive());
+        ASSERT_FALSE(hasRef("assign_expired_self"));
+        ASSERT_FALSE(hasRef("assign_expired_fn"));
+
+        auto live2 = makeMethod("expired_to_live");
+        expiredFromPlugin2 = live2;
+        ASSERT_TRUE(expiredFromPlugin2.isAlive());
+        ASSERT_EQ(expiredFromPlugin2.tryCall<bool>({}), true);
+        live2.reset();
+        ASSERT_TRUE(hasRef("expired_to_live_self"));
+        ASSERT_TRUE(hasRef("expired_to_live_fn"));
+        expiredFromPlugin2.reset();
+        ASSERT_FALSE(hasRef("expired_to_live_self"));
+        ASSERT_FALSE(hasRef("expired_to_live_fn"));
+    }
+
+    state1.reset();
+}
 
 }  // namespace chatterino::lua
