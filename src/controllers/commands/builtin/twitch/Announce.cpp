@@ -4,12 +4,11 @@
 
 #include "controllers/commands/builtin/twitch/Announce.hpp"
 
-#include "Application.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "providers/twitch/TwitchChannel.hpp"
+#include "util/QMagicEnum.hpp"
 
 namespace {
 using namespace chatterino;
@@ -54,8 +53,7 @@ QString sendAnnouncementColor(const CommandContext &ctx,
         return "";
     }
 
-    auto user = getApp()->getAccounts()->twitch.getCurrent();
-    if (user->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             QString("You must be logged in to use the /announce%1 command.")
@@ -64,7 +62,7 @@ QString sendAnnouncementColor(const CommandContext &ctx,
     }
 
     getHelix()->sendChatAnnouncement(
-        ctx.twitchChannel->roomId(), user->getUserId(),
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(),
         ctx.words.mid(1).join(" "), color,
         []() {
             // do nothing.

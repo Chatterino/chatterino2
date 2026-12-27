@@ -101,7 +101,7 @@
                     "type": "TwitchModerationElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -127,7 +127,7 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "MentionElement",
-                    "userColor": "#ffff0000",
+                    "userColor": "username:#ffff0000",
                     "userLoginName": "nerixyz",
                     "words": [
                         "@nerixyz"
@@ -171,7 +171,7 @@
             "loginName": "nerixyz",
             "messageText": "@nerixyz reply",
             "searchText": "nerixyz  nerixyz: @nerixyz reply ",
-            "serverReceivedTime": "2024-09-18T21:18:47Z",
+            "timestamp": "2024-09-18T21:18:47Z",
             "timeoutUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "27"

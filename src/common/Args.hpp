@@ -44,7 +44,7 @@ public:
     };
 
     Args() = default;
-    Args(const QApplication &app, const Paths &paths);
+    explicit Args(const QApplication &app);
 
     bool printVersion{};
 
@@ -57,16 +57,21 @@ public:
     bool shouldRunBrowserExtensionHost{};
     // Shows a single chat. Used on windows to embed in another application.
     bool isFramelessEmbed{};
+    /// Loaded from chatterino-embed
+    bool isInjectedEmbed = false;
     std::optional<unsigned long long> parentWindowId{};
 
     // Not settings directly
     bool dontSaveSettings{};
     bool dontLoadMainWindow{};
-    std::optional<WindowLayout> customChannelLayout;
+    std::vector<Channel> customChannels;
     std::optional<Channel> activateChannel;
     std::optional<QString> initialLogin;
     bool verbose{};
     bool safeMode{};
+
+    bool portableEnable{};
+    std::optional<QString> portableDirectory;
 
     bool useOldScaling = false;
 
@@ -76,10 +81,15 @@ public:
 #endif
 
     QStringList currentArguments() const;
+    std::optional<WindowLayout> makeCustomChannelLayout(
+        const QString &windowLayoutFile) const;
+
+    bool isAnyEmbed() const
+    {
+        return this->isFramelessEmbed || this->isInjectedEmbed;
+    }
 
 private:
-    void applyCustomChannelLayout(const QString &argValue, const Paths &paths);
-
     QStringList currentArguments_;
 };
 

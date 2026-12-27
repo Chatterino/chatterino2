@@ -14,13 +14,14 @@
 #include "controllers/notifications/NotificationController.hpp"
 #include "providers/twitch/TwitchAccount.hpp"
 #include "providers/twitch/TwitchChannel.hpp"
+#include "providers/twitch/TwitchCommon.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Fonts.hpp"
-#include "singletons/ImageUploader.hpp"
 #include "singletons/Settings.hpp"
 #include "singletons/Theme.hpp"
 #include "singletons/WindowManager.hpp"
 #include "util/CustomPlayer.hpp"
+#include "util/IncognitoBrowser.hpp"
 #include "util/StreamLink.hpp"
 #include "widgets/ChatterListWidget.hpp"
 #include "widgets/dialogs/SelectChannelDialog.hpp"
@@ -35,6 +36,7 @@
 #include "widgets/OverlayWindow.hpp"
 #include "widgets/Scrollbar.hpp"
 #include "widgets/splits/DraggedSplit.hpp"
+#include "widgets/splits/PinnedMessageWidget.hpp"
 #include "widgets/splits/SplitContainer.hpp"
 #include "widgets/splits/SplitHeader.hpp"
 #include "widgets/splits/SplitInput.hpp"
@@ -54,6 +56,8 @@
 #include <QVBoxLayout>
 
 #include <functional>
+
+using namespace Qt::Literals;
 
 namespace chatterino {
 namespace {
@@ -79,6 +83,19 @@ void showTutorialVideo(QWidget *parent, const QString &source,
     window->getLayoutContainer()->setLayout(layout);
     window->show();
 }
+
+void openStreamUrl(const QString &url)
+{
+    if (getSettings()->openLinksIncognito &&
+        getSettings()->openStreamsIncognito && supportsIncognitoLinks())
+    {
+        openLinkIncognito(url);
+    }
+    else
+    {
+        QDesktopServices::openUrl(QUrl(url));
+    }
+}
 }  // namespace
 
 pajlada::Signals::Signal<Qt::KeyboardModifiers> Split::modifierStatusChanged;
@@ -89,6 +106,7 @@ Split::Split(QWidget *parent)
     , channel_(Channel::getEmpty())
     , vbox_(new QVBoxLayout(this))
     , header_(new SplitHeader(this))
+    , pinnedBanner_(new PinnedMessageWidget(this))
     , view_(new ChannelView(this, this, ChannelView::Context::None,
                             getSettings()->scrollbackSplitLimit))
     , input_(new SplitInput(this))
@@ -103,6 +121,7 @@ Split::Split(QWidget *parent)
     this->vbox_->setContentsMargins(1, 1, 1, 1);
 
     this->vbox_->addWidget(this->header_);
+    this->vbox_->addWidget(this->pinnedBanner_);
     this->vbox_->addWidget(this->view_, 1);
     this->vbox_->addWidget(this->input_);
 
@@ -228,74 +247,6 @@ Split::Split(QWidget *parent)
                                            // Forward textEdit's focusLost event
                                            this->focusLost.invoke();
                                        });
-
-    // this connection can be ignored since the SplitInput is owned by this Split
-    std::ignore = this->input_->ui_.textEdit->imagePasted.connect(
-        [this](const QMimeData *original) {
-            if (!getSettings()->imageUploaderEnabled)
-            {
-                return;
-            }
-
-            auto channel = this->getChannel();
-            auto *imageUploader = getApp()->getImageUploader();
-
-            auto [images, imageProcessError] =
-                imageUploader->getImages(original);
-            if (images.empty())
-            {
-                channel->addSystemMessage(
-                    QString(
-                        "An error occurred trying to process your image: %1")
-                        .arg(imageProcessError));
-                return;
-            }
-
-            if (getSettings()->askOnImageUpload.getValue())
-            {
-                QMessageBox msgBox(this->window());
-                msgBox.setWindowTitle("Chatterino");
-                msgBox.setText("Image upload");
-                msgBox.setInformativeText(
-                    "You are uploading an image to a 3rd party service not in "
-                    "control of the Chatterino team. You may not be able to "
-                    "remove the image from the site. Are you okay with this?");
-                auto *cancel = msgBox.addButton(QMessageBox::Cancel);
-                auto *yes = msgBox.addButton(QMessageBox::Yes);
-                auto *yesDontAskAgain = msgBox.addButton("Yes, don't ask again",
-                                                         QMessageBox::YesRole);
-
-                msgBox.setDefaultButton(QMessageBox::Yes);
-
-                msgBox.exec();
-
-                auto *clickedButton = msgBox.clickedButton();
-                if (clickedButton == yesDontAskAgain)
-                {
-                    getSettings()->askOnImageUpload.setValue(false);
-                }
-                else if (clickedButton == yes)
-                {
-                    // Continue with image upload
-                }
-                else if (clickedButton == cancel)
-                {
-                    // Not continuing with image upload
-                    return;
-                }
-                else
-                {
-                    // An unknown "button" was pressed - handle it as if cancel was pressed
-                    // cancel is already handled as the "escape" option, so this should never happen
-                    qCWarning(chatterinoImageuploader)
-                        << "Unhandled button pressed:" << clickedButton;
-                    return;
-                }
-            }
-
-            QPointer<ResizingTextEdit> edit = this->input_->ui_.textEdit;
-            imageUploader->upload(std::move(images), channel, edit);
-        });
 
     getSettings()->imageUploaderEnabled.connect(
         [this](const bool &val) {
@@ -726,6 +677,11 @@ SplitInput &Split::getInput()
     return *this->input_;
 }
 
+PinnedMessageWidget *Split::getPinnedBanner() const
+{
+    return this->pinnedBanner_;
+}
+
 void Split::updateInputPlaceholder()
 {
     if (!this->getChannel()->isTwitchChannel())
@@ -795,8 +751,7 @@ void Split::openChannelInBrowserPlayer(ChannelPtr channel)
 {
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
-        QDesktopServices::openUrl(
-            QUrl(TWITCH_PLAYER_URL.arg(twitchChannel->getName())));
+        openStreamUrl(TWITCH_PLAYER_URL.arg(twitchChannel->getName()));
     }
 }
 
@@ -804,7 +759,7 @@ void Split::openChannelInStreamlink(const QString channelName)
 {
     try
     {
-        openStreamlinkForChannel(channelName);
+        openStreamlinkForChannelOrUrl(channelName);
     }
     catch (const Exception &ex)
     {
@@ -818,7 +773,7 @@ void Split::openChannelInCustomPlayer(const QString channelName)
     openInCustomPlayer(channelName);
 }
 
-IndirectChannel Split::getIndirectChannel()
+IndirectChannel Split::getIndirectChannel() const
 {
     return this->channel_;
 }
@@ -830,6 +785,9 @@ ChannelPtr Split::getChannel() const
 
 void Split::setChannel(IndirectChannel newChannel)
 {
+    this->channelSignalHolder_.clear();
+    this->input_->setSendWaitStatus("");
+
     this->channel_ = newChannel;
 
     this->view_->setChannel(newChannel.get());
@@ -855,11 +813,22 @@ void Split::setChannel(IndirectChannel newChannel)
             tc->sendWaitUpdate, [this](const QString &text) {
                 this->getInput().setSendWaitStatus(text);
             });
+
+        this->channelSignalHolder_.managedConnect(
+            tc->sharedChatStatusChanged,
+            [this](const std::vector<HelixMinimalUser> &) {
+                this->header_->updateChannelText();
+            });
+        this->pinnedBanner_->setChannel(tc);
+    }
+    else
+    {
+        this->pinnedBanner_->setChannel(nullptr);
     }
 
     this->indirectChannelChangedConnection_ =
         newChannel.getChannelChanged().connect([this] {
-            QTimer::singleShot(0, [this] {
+            QTimer::singleShot(0, this, [this] {
                 this->setChannel(this->channel_);
             });
         });
@@ -1092,7 +1061,7 @@ void Split::explainSplitting()
 void Split::popup()
 {
     auto *app = getApp();
-    Window &window = app->getWindows()->createWindow(WindowType::Popup);
+    Window &window = app->getWindows()->createWindow(WindowType::Popup, {});
 
     auto *split = new Split(window.getNotebook().getOrAddSelectedPage());
 
@@ -1130,8 +1099,7 @@ void Split::openInBrowser()
 
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
-        QDesktopServices::openUrl("https://www.twitch.tv/" +
-                                  twitchChannel->getName());
+        openStreamUrl("https://www.twitch.tv/" + twitchChannel->getName());
     }
 }
 
@@ -1213,7 +1181,8 @@ void Split::openSubPage()
 
     if (auto *twitchChannel = dynamic_cast<TwitchChannel *>(channel.get()))
     {
-        QDesktopServices::openUrl(twitchChannel->subscriptionUrl());
+        QDesktopServices::openUrl(
+            twitchChannelSubscriptionURL(twitchChannel->getName()));
     }
 }
 
@@ -1271,6 +1240,11 @@ void Split::showSearch(bool singleChannel)
 void Split::reconnect()
 {
     this->getChannel()->reconnect();
+}
+
+void Split::togglePinnedBanner()
+{
+    this->pinnedBanner_->toggleUserPinned();
 }
 
 void Split::dragEnterEvent(QDragEnterEvent *event)
@@ -1332,6 +1306,17 @@ void Split::drag()
 void Split::setInputReply(const MessagePtr &reply)
 {
     this->input_->setReply(reply);
+}
+
+SplitDescriptor Split::buildDescriptor() const
+{
+    SplitDescriptor descriptor;
+    descriptor.moderationMode_ = this->getModerationMode();
+    descriptor.filters_ = this->getFilters();
+    descriptor.spellCheckOverride = this->checkSpellingOverride();
+    descriptor.setChannel(this->getIndirectChannel());
+
+    return descriptor;
 }
 
 void Split::unpause()

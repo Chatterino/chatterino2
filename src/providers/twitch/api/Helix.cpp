@@ -10,6 +10,7 @@
 #include "common/network/NetworkRequest.hpp"
 #include "common/network/NetworkResult.hpp"
 #include "common/QLogging.hpp"
+#include "controllers/accounts/AccountController.hpp"
 #include "util/CancellationToken.hpp"
 #include "util/QMagicEnum.hpp"
 
@@ -132,7 +133,7 @@ void Helix::getUserById(QString userId,
 }
 
 void Helix::getChannelFollowers(
-    QString broadcasterID,
+    QString broadcasterID, QString userID,
     ResultCallback<HelixGetChannelFollowersResponse> successCallback,
     std::function<void(QString)> failureCallback)
 {
@@ -140,17 +141,22 @@ void Helix::getChannelFollowers(
 
     QUrlQuery urlQuery;
     urlQuery.addQueryItem("broadcaster_id", broadcasterID);
+    if (!userID.isEmpty())
+    {
+        urlQuery.addQueryItem("user_id", userID);
+    }
 
     // TODO: set on success and on error
     this->makeGet("channels/followers", urlQuery)
-        .onSuccess([successCallback, failureCallback](auto result) {
+        .onSuccess([successCallback, failureCallback, userID](auto result) {
             auto root = result.parseJson();
             if (root.empty())
             {
                 failureCallback("Bad JSON response");
                 return;
             }
-            successCallback(HelixGetChannelFollowersResponse(root));
+            successCallback(
+                HelixGetChannelFollowersResponse(root, !userID.isEmpty()));
         })
         .onError([failureCallback](auto result) {
             auto root = result.parseJson();
@@ -205,8 +211,13 @@ void Helix::fetchStreams(
 
             successCallback(streams);
         })
-        .onError([failureCallback](auto /*result*/) {
+        .onError([failureCallback](const auto &result) {
             // TODO: make better xd
+            if (getApp()->getAccounts()->twitch.isLoggedIn() &&
+                result.status().value_or(0) == 401)
+            {
+                getApp()->getAccounts()->twitch.loginExpired.invoke();
+            }
             failureCallback();
         })
         .finally(finallyCallback)
@@ -480,7 +491,12 @@ void Helix::fetchChannels(
 
             successCallback(channels);
         })
-        .onError([failureCallback](auto /*result*/) {
+        .onError([failureCallback](const auto &result) {
+            if (getApp()->getAccounts()->twitch.isLoggedIn() &&
+                result.status().value_or(0) == 401)
+            {
+                getApp()->getAccounts()->twitch.loginExpired.invoke();
+            }
             failureCallback();
         })
         .execute();
@@ -1954,8 +1970,8 @@ void Helix::updateChatSettings(
 
 void Helix::onFetchChattersSuccess(
     std::shared_ptr<HelixChatters> finalChatters, QString broadcasterID,
-    QString moderatorID, size_t maxChattersToFetch,
-    ResultCallback<HelixChatters> successCallback,
+    const QString &moderatorID, size_t maxChattersToFetch,
+    const QObject *caller, const ResultCallback<HelixChatters> &successCallback,
     FailureCallback<HelixGetChattersError, QString> failureCallback,
     HelixChatters chatters)
 {
@@ -1975,10 +1991,11 @@ void Helix::onFetchChattersSuccess(
 
     this->fetchChatters(
         broadcasterID, moderatorID, NUM_CHATTERS_TO_FETCH, chatters.cursor,
+        caller,
         [=, this](auto chatters) {
             this->onFetchChattersSuccess(
                 finalChatters, broadcasterID, moderatorID, maxChattersToFetch,
-                successCallback, failureCallback, chatters);
+                caller, successCallback, failureCallback, std::move(chatters));
         },
         failureCallback);
 }
@@ -1986,7 +2003,7 @@ void Helix::onFetchChattersSuccess(
 // https://dev.twitch.tv/docs/api/reference#get-chatters
 void Helix::fetchChatters(
     QString broadcasterID, QString moderatorID, int first, QString after,
-    ResultCallback<HelixChatters> successCallback,
+    const QObject *caller, const ResultCallback<HelixChatters> &successCallback,
     FailureCallback<HelixGetChattersError, QString> failureCallback)
 {
     using Error = HelixGetChattersError;
@@ -2003,6 +2020,7 @@ void Helix::fetchChatters(
     }
 
     this->makeGet("chat/chatters", urlQuery)
+        .caller(caller)
         .onSuccess([successCallback](auto result) {
             if (result.status() != 200)
             {
@@ -2067,7 +2085,8 @@ void Helix::fetchChatters(
 
 void Helix::onFetchModeratorsSuccess(
     std::shared_ptr<std::vector<HelixModerator>> finalModerators,
-    QString broadcasterID, size_t maxModeratorsToFetch,
+    const QString &broadcasterID, size_t maxModeratorsToFetch,
+    const QObject *caller,
     ResultCallback<std::vector<HelixModerator>> successCallback,
     FailureCallback<HelixGetModeratorsError, QString> failureCallback,
     HelixModerators moderators)
@@ -2090,9 +2109,10 @@ void Helix::onFetchModeratorsSuccess(
 
     this->fetchModerators(
         broadcasterID, NUM_MODERATORS_TO_FETCH_PER_REQUEST, moderators.cursor,
+        caller,
         [=, this](auto moderators) {
             this->onFetchModeratorsSuccess(
-                finalModerators, broadcasterID, maxModeratorsToFetch,
+                finalModerators, broadcasterID, maxModeratorsToFetch, caller,
                 successCallback, failureCallback, moderators);
         },
         failureCallback);
@@ -2100,8 +2120,9 @@ void Helix::onFetchModeratorsSuccess(
 
 // https://dev.twitch.tv/docs/api/reference#get-moderators
 void Helix::fetchModerators(
-    QString broadcasterID, int first, QString after,
-    ResultCallback<HelixModerators> successCallback,
+    const QString &broadcasterID, int first, const QString &after,
+    const QObject *caller,
+    const ResultCallback<HelixModerators> &successCallback,
     FailureCallback<HelixGetModeratorsError, QString> failureCallback)
 {
     using Error = HelixGetModeratorsError;
@@ -2117,6 +2138,7 @@ void Helix::fetchModerators(
     }
 
     this->makeGet("moderation/moderators", urlQuery)
+        .caller(caller)
         .onSuccess([successCallback](auto result) {
             if (result.status() != 200)
             {
@@ -2597,25 +2619,26 @@ void Helix::sendWhisper(
 // https://dev.twitch.tv/docs/api/reference#get-chatters
 void Helix::getChatters(
     QString broadcasterID, QString moderatorID, size_t maxChattersToFetch,
-    ResultCallback<HelixChatters> successCallback,
+    const QObject *caller, const ResultCallback<HelixChatters> &successCallback,
     FailureCallback<HelixGetChattersError, QString> failureCallback)
 {
     auto finalChatters = std::make_shared<HelixChatters>();
 
     // Initiate the recursive calls
     this->fetchChatters(
-        broadcasterID, moderatorID, NUM_CHATTERS_TO_FETCH, "",
+        broadcasterID, moderatorID, NUM_CHATTERS_TO_FETCH, "", caller,
         [=, this](auto chatters) {
             this->onFetchChattersSuccess(
                 finalChatters, broadcasterID, moderatorID, maxChattersToFetch,
-                successCallback, failureCallback, chatters);
+                caller, successCallback, failureCallback, std::move(chatters));
         },
         failureCallback);
 }
 
 // https://dev.twitch.tv/docs/api/reference#get-moderators
 void Helix::getModerators(
-    QString broadcasterID, int maxModeratorsToFetch,
+    const QString &broadcasterID, int maxModeratorsToFetch,
+    const QObject *caller,
     ResultCallback<std::vector<HelixModerator>> successCallback,
     FailureCallback<HelixGetModeratorsError, QString> failureCallback)
 {
@@ -2623,10 +2646,10 @@ void Helix::getModerators(
 
     // Initiate the recursive calls
     this->fetchModerators(
-        broadcasterID, NUM_MODERATORS_TO_FETCH_PER_REQUEST, "",
+        broadcasterID, NUM_MODERATORS_TO_FETCH_PER_REQUEST, "", caller,
         [=, this](auto moderators) {
             this->onFetchModeratorsSuccess(
-                finalModerators, broadcasterID, maxModeratorsToFetch,
+                finalModerators, broadcasterID, maxModeratorsToFetch, caller,
                 successCallback, failureCallback, moderators);
         },
         failureCallback);
@@ -2635,7 +2658,7 @@ void Helix::getModerators(
 // List the VIPs of a channel
 // https://dev.twitch.tv/docs/api/reference#get-vips
 void Helix::getChannelVIPs(
-    QString broadcasterID,
+    const QString &broadcasterID, const QObject *caller,
     ResultCallback<std::vector<HelixVip>> successCallback,
     FailureCallback<HelixListVIPsError, QString> failureCallback)
 {
@@ -2650,6 +2673,7 @@ void Helix::getChannelVIPs(
     urlQuery.addQueryItem("first", "100");
 
     this->makeGet("channels/vips", urlQuery)
+        .caller(caller)
         .header("Content-Type", "application/json")
         .onSuccess([successCallback](auto result) {
             if (result.status() != 200)
@@ -3324,6 +3348,70 @@ void Helix::getFollowedChannel(
         .execute();
 }
 
+void Helix::getFollowedChannels(
+    QString userID,
+    const ResultCallback<std::vector<HelixFollowedChannel>,
+                         HelixPaginationState> &pageCallback,
+    const FailureCallback<QString> &failureCallback, CancellationToken &&token)
+{
+    QUrlQuery query{
+        {u"user_id"_s, userID},
+        {u"first"_s, u"100"_s},
+    };
+
+    this->paginate(
+        u"channels/followed"_s, query,
+        [pageCallback](const QJsonObject &json, const auto &state) {
+            const auto data = json["data"_L1].toArray();
+            std::vector<HelixFollowedChannel> channels;
+            channels.reserve(data.size());
+            for (const auto channel : data)
+            {
+                channels.emplace_back(channel.toObject());
+            }
+            pageCallback(channels, state);
+            return true;
+        },
+        [failureCallback](const NetworkResult &result) {
+            const auto message =
+                result.parseJson().value("message"_L1).toString();
+            failureCallback(message.isEmpty() ? result.formatError() : message);
+        },
+        std::move(token));
+}
+
+void Helix::getFollowedStreams(
+    QString userID,
+    const ResultCallback<std::vector<HelixStream>, HelixPaginationState>
+        &pageCallback,
+    const FailureCallback<QString> &failureCallback, CancellationToken &&token)
+{
+    QUrlQuery query{
+        {u"user_id"_s, userID},
+        {u"first"_s, u"100"_s},
+    };
+
+    this->paginate(
+        u"streams/followed"_s, query,
+        [pageCallback](const QJsonObject &json, const auto &state) {
+            const auto data = json["data"_L1].toArray();
+            std::vector<HelixStream> streams;
+            streams.reserve(data.size());
+            for (const auto stream : data)
+            {
+                streams.emplace_back(stream.toObject());
+            }
+            pageCallback(streams, state);
+            return true;
+        },
+        [failureCallback](const NetworkResult &result) {
+            const auto message =
+                result.parseJson().value("message"_L1).toString();
+            failureCallback(message.isEmpty() ? result.formatError() : message);
+        },
+        std::move(token));
+}
+
 void Helix::createPoll(QString broadcasterID, QString title,
                        QStringList choices, const std::chrono::seconds duration,
                        const int pointsPerVote,
@@ -3753,6 +3841,97 @@ void Helix::createEventSubSubscription(
         .execute();
 }
 
+void Helix::getSharedChatSession(
+    QString broadcasterID,
+    ResultCallback<HelixSharedChatSession> successCallback,
+    FailureCallback<HelixGetSharedChatSessionError, QString> failureCallback)
+{
+    using Error = HelixGetSharedChatSessionError;
+
+    this->makeGet("shared_chat/session", {{u"broadcaster_id"_s, broadcasterID}})
+        .onSuccess([successCallback](const NetworkResult &result) {
+            if (result.status() != 200)
+            {
+                qCWarning(chatterinoTwitch)
+                    << "Success result for getting shared chat session was "
+                    << result.formatError() << " but we expected it to be 200";
+            }
+
+            const auto response = result.parseJson();
+            const auto session = response["data"_L1].toArray().at(0);
+
+            successCallback(HelixSharedChatSession(session.toObject()));
+        })
+        .onError([failureCallback](const NetworkResult &result) -> void {
+            if (!result.status())
+            {
+                failureCallback(Error::Unknown, result.formatError());
+                return;
+            }
+
+            const auto obj = result.parseJson();
+            auto message = obj["message"].toString();
+
+            switch (*result.status())
+            {
+                case 400: {
+                    failureCallback(Error::InvalidBroadcasterId, message);
+                }
+                break;
+
+                case 401: {
+                    if (message.startsWith("Missing scope",
+                                           Qt::CaseInsensitive))
+                    {
+                        failureCallback(Error::UserMissingScope, message);
+                    }
+                    else
+                    {
+                        failureCallback(Error::UserNotAuthorized, message);
+                    }
+                }
+                break;
+
+                case 500: {
+                    if (message.isEmpty())
+                    {
+                        failureCallback(Error::Unknown,
+                                        "Twitch internal server error");
+                    }
+                    else
+                    {
+                        failureCallback(Error::Unknown, message);
+                    }
+                }
+                break;
+
+                default: {
+                    qCWarning(chatterinoTwitch)
+                        << "Helix get shared chat session, unhandled error "
+                           "data:"
+                        << result.formatError() << result.getData() << obj;
+                    failureCallback(Error::Forwarded, message);
+                }
+            }
+        })
+        .execute();
+}
+
+void Helix::validateToken(NetworkSuccessCallback successCallback,
+                          NetworkErrorCallback errorCallback)
+{
+    static constexpr QStringView baseUrl = u"https://id.twitch.tv/oauth2/";
+
+    QUrl fullUrl(baseUrl % u"validate");
+
+    NetworkRequest(fullUrl, NetworkRequestType::Get)
+        .timeout(20 * 1000)
+        .header("Authorization", u"OAuth " % this->oauthToken)
+        .onSuccess(std::move(successCallback))
+        .onError(std::move(errorCallback))
+        .execute();
+}
+
 QDebug &operator<<(QDebug &dbg,
                    const HelixCreateEventSubSubscriptionResponse &data)
 {
@@ -4109,14 +4288,10 @@ void Helix::paginate(
 {
     auto onSuccess =
         std::make_shared<std::function<void(NetworkResult)>>(nullptr);
-    // This is the actual callback passed to NetworkRequest.
-    // It wraps the shared-ptr.
-    auto onSuccessCb = [onSuccess](const auto &res) {
-        return (*onSuccess)(res);
-    };
+    std::weak_ptr<std::function<void(NetworkResult)>> weakCb = onSuccess;
 
-    *onSuccess = [this, onPage = std::move(onPage), onError, onSuccessCb,
-                  url{url}, baseQuery{baseQuery},
+    *onSuccess = [this, onPage = std::move(onPage), onError, weakCb, url{url},
+                  baseQuery{baseQuery},
                   cancellationToken =
                       std::move(cancellationToken)](const NetworkResult &res) {
         if (cancellationToken.isCancelled())
@@ -4148,14 +4323,24 @@ void Helix::paginate(
         query.removeAllQueryItems(u"after"_s);
         query.addQueryItem(u"after"_s, cursor);
 
+        auto nextOnSuccess = weakCb.lock();
+        if (!nextOnSuccess)
+        {
+            return;
+        }
+
         this->makeGet(url, query)
-            .onSuccess(onSuccessCb)
+            .onSuccess([onSuccess = std::move(nextOnSuccess)](const auto &res) {
+                (*onSuccess)(res);
+            })
             .onError(onError)
             .execute();
     };
 
     this->makeGet(url, baseQuery)
-        .onSuccess(std::move(onSuccessCb))
+        .onSuccess([onSuccess = std::move(onSuccess)](const auto &res) {
+            (*onSuccess)(res);
+        })
         .onError(std::move(onError))
         .execute();
 }

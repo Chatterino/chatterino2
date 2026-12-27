@@ -45,7 +45,7 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "MentionElement",
-                    "userColor": "#ffff4500",
+                    "userColor": "username:#ffff4500",
                     "userLoginName": "whoopiix",
                     "words": [
                         "whoopiix"
@@ -75,14 +75,15 @@
             ],
             "externalBadges": [
             ],
-            "flags": "System|DoNotTriggerNotification|UncategorizedNotification",
+            "flags": "System|Highlighted|DoNotTriggerNotification|UncategorizedNotification",
             "frozen": false,
+            "highlightColor": "#64c466ff",
             "id": "",
             "localizedName": "",
             "loginName": "",
             "messageText": "whoopiix just earned a new 1K Bits badge!",
             "searchText": "whoopiix just earned a new 1K Bits badge!",
-            "serverReceivedTime": "",
+            "timestamp": "",
             "timeoutUser": "",
             "twitchBadgeInfos": {
             },

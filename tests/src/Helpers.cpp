@@ -15,6 +15,12 @@
 using namespace chatterino;
 using namespace helpers::detail;
 
+TEST(Helpers, kFormatNumbers)
+{
+    EXPECT_EQ(kFormatNumbers(100), "100");
+    EXPECT_EQ(kFormatNumbers(1000), "1K");
+}
+
 TEST(Helpers, formatUserMention)
 {
     const auto userName = "pajlada";
@@ -455,7 +461,8 @@ TEST(Helpers, parseDurationToSeconds)
         {"3d 15 h 13m 54s", 314034},
         {"27s", 27},
         {
-            "9h 36 m 29s", 34589,
+            "9h 36 m 29s",
+            34589,
             7,  // should be unused
         },
         {"1h 59s", 3659},
@@ -481,7 +488,8 @@ TEST(Helpers, parseDurationToSeconds)
         // noUnitMultiplier
         {"0", 0, 60},
         {
-            "60", 3600,
+            "60",
+            3600,
             60,  // minute
         },
         {
@@ -581,6 +589,19 @@ TEST(Helpers, chronoToQDateTime)
               somePointSinceEpoch.count());
     ASSERT_EQ(qPointSinceEpoch.toString(Qt::ISODateWithMs),
               "2025-02-26T12:49:49.131Z");
+}
+
+TEST(Helpers, codepointLength)
+{
+    ASSERT_EQ(codepointLength(u""), 0);
+    ASSERT_EQ(codepointLength(u"abcd"), 4);
+    ASSERT_EQ(codepointLength(u"🦁"), 1);
+    ASSERT_EQ(codepointLength(u"a🍕b"), 3);
+    ASSERT_EQ(codepointLength(u"👁🦁🍕🐔"), 4);
+
+    // Unpaired surrogates still count as one codepoint
+    ASSERT_EQ(codepointLength(u"\xD83E"), 1);
+    ASSERT_EQ(codepointLength(u"\xD83E🐔"), 2);
 }
 
 TEST(Helpers, codepointSlice)

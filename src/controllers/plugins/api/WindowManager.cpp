@@ -7,11 +7,18 @@
 #ifdef CHATTERINO_HAVE_PLUGINS
 
 #    include "controllers/plugins/api/ChannelRef.hpp"
+#    include "controllers/plugins/api/Message.hpp"
+#    include "controllers/plugins/Plugin.hpp"
+#    include "controllers/plugins/SignalCallback.hpp"
 #    include "controllers/plugins/SolTypes.hpp"  // IWYU pragma: keep
+#    include "messages/layouts/MessageLayout.hpp"
+#    include "messages/layouts/MessageLayoutElement.hpp"
 #    include "singletons/WindowManager.hpp"
 #    include "util/WeakPtrHelpers.hpp"
+#    include "widgets/helper/ChannelView.hpp"
 #    include "widgets/Notebook.hpp"
 #    include "widgets/splits/Split.hpp"
+#    include "widgets/splits/SplitContainerNode.hpp"
 #    include "widgets/Window.hpp"
 
 namespace {
@@ -31,14 +38,14 @@ sol::table qPointerWrapped(const auto &items, sol::this_state state)
     return tbl;
 }
 
-/// Wraps a `std::weak_ptr<SplitContainer::Node>` and adds convenience functions
+/// Wraps a `std::weak_ptr<SplitContainerNode>` and adds convenience functions
 /// and an `operator==`.
 ///
 /// In Lua, all nodes have this type instead of a raw `weak_ptr`. In Chatterino,
 /// nodes are `std::shared_ptr`s and often nodes are passed around as raw
 /// pointers.
 struct SplitContainerNodeWrap {
-    SplitContainerNodeWrap(std::weak_ptr<SplitContainer::Node> ptr)
+    SplitContainerNodeWrap(std::weak_ptr<SplitContainerNode> ptr)
         : ptr(std::move(ptr))
     {
     }
@@ -61,7 +68,7 @@ struct SplitContainerNodeWrap {
         return !this->ptr.expired();
     }
 
-    std::shared_ptr<SplitContainer::Node> strong() const
+    std::shared_ptr<SplitContainerNode> strong() const
     {
         auto locked = this->ptr.lock();
         if (locked)
@@ -77,7 +84,7 @@ struct SplitContainerNodeWrap {
     }
 
     static std::optional<SplitContainerNodeWrap> fromPtr(
-        SplitContainer::Node *ptr)
+        SplitContainerNode *ptr)
     {
         if (ptr)
         {
@@ -87,7 +94,7 @@ struct SplitContainerNodeWrap {
     }
 
 private:
-    std::weak_ptr<SplitContainer::Node> ptr;
+    std::weak_ptr<SplitContainerNode> ptr;
 };
 
 }  // namespace
@@ -178,8 +185,58 @@ void createUserTypes(sol::table &c2)
         sol::readonly_property([](const WindowManager &self) {
             return QPointer(self.getLastSelectedWindow());
         }),
-        "all", [](const WindowManager &self, sol::this_state state) {
+        "all",
+        [](const WindowManager &self, sol::this_state state) {
             return qPointerWrapped(self.windows(), state);
+        },
+        "on_channelview_context_menu_requested",
+        [](WindowManager &self, ThisPluginState state,
+           sol::main_protected_function cb) {
+            return state.plugin()->connections.managedConnect(
+                self.channelViewContextMenuRequested,
+                [cb = SignalCallback(state.plugin()->weakRef(), std::move(cb))](
+                    const ChannelView &view, const MessageLayout &layout,
+                    const MessageLayoutElement *element, QMenu &menu) {
+                    auto pluginRef = cb.owner().strong();
+                    if (!pluginRef)
+                    {
+                        return;
+                    }
+
+                    std::optional<message::ElementRef> ref;
+
+                    auto msg = std::const_pointer_cast<Message>(
+                        layout.getMessagePtr());
+                    if (element)
+                    {
+                        // Find the index of `el` in the message to create an
+                        // `ElementRef`.
+                        auto *el = &element->getCreator();
+                        for (size_t i = 0; i < msg->elements.size(); ++i)
+                        {
+                            if (msg->elements[i].get() == el)
+                            {
+                                ref.emplace(msg, i);
+                                break;
+                            }
+                        }
+                    }
+
+                    std::optional<ChannelRef> maybeChan;
+                    if (auto underlyingChan = view.underlyingChannel())
+                    {
+                        maybeChan.emplace(std::move(underlyingChan));
+                    }
+
+                    auto tbl = pluginRef.plugin()->state().create_table_with(
+                        "split", QPointer(view.findParentSplit()),  //
+                        "channel", std::move(maybeChan),            //
+                        "menu", QPointer(&menu),                    //
+                        "message", std::move(msg),                  //
+                        "message_element", std::move(ref)           //
+                    );
+                    cb(std::move(tbl));
+                });
         });
 }
 

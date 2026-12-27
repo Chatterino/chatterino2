@@ -48,6 +48,7 @@
 #include "widgets/Window.hpp"
 
 #include <IrcConnection>
+#include <QDateTime>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -82,24 +83,9 @@ using detail::isUnknownCommand;
 
 namespace {
 const QString MAGIC_MESSAGE_SUFFIX = u" \u034f"_s;
+
+/// milliseconds required to wait before you can create another clip
 constexpr int CLIP_CREATION_COOLDOWN = 5000;
-const QString CLIPS_LINK("https://clips.twitch.tv/%1");
-const QString CLIPS_FAILURE_CLIPS_UNAVAILABLE_TEXT(
-    "Failed to create a clip - clips are temporarily unavailable: %1");
-const QString CLIPS_FAILURE_CLIPS_DISABLED_TEXT(
-    "Failed to create a clip - the streamer has clips disabled in their "
-    "channel.");
-const QString CLIPS_FAILURE_CLIPS_RESTRICTED_TEXT(
-    "Failed to create a clip - the streamer has restricted clip creation "
-    "to subscribers, or followers of an unknown duration.");
-const QString CLIPS_FAILURE_CLIPS_RESTRICTED_CATEGORY_TEXT(
-    "Failed to create a clip - the streamer has disabled clips while in "
-    "this category.");
-const QString CLIPS_FAILURE_NOT_AUTHENTICATED_TEXT(
-    "Failed to create a clip - you need to re-authenticate.");
-const QString CLIPS_FAILURE_UNKNOWN_ERROR_TEXT("Failed to create a clip: %1");
-const QString LOGIN_PROMPT_TEXT("Click here to add your account again.");
-const Link ACCOUNTS_LINK(Link::OpenAccountsPage, QString());
 
 // Maximum number of chatters to fetch when refreshing chatters
 constexpr auto MAX_CHATTERS_TO_FETCH = 5000;
@@ -112,20 +98,26 @@ constexpr QSize BASE_BADGE_SIZE(18, 18);
 TwitchChannel::TwitchChannel(const QString &name)
     : Channel(name, Channel::Type::Twitch)
     , ChannelChatters(*static_cast<Channel *>(this))
-    , nameOptions{name, name, name}
-    , subscriptionUrl_("https://www.twitch.tv/subs/" + name)
-    , channelUrl_("https://www.twitch.tv/" + name)
-    , popoutPlayerUrl_(TWITCH_PLAYER_URL.arg(name))
+    , nameOptions({
+          .displayName = name,
+          .localizedName = name,
+          .actualDisplayName = name,
+      })
     , localTwitchEmotes_(std::make_shared<EmoteMap>())
     , bttvEmotes_(std::make_shared<EmoteMap>())
     , ffzEmotes_(std::make_shared<EmoteMap>())
     , seventvEmotes_(std::make_shared<EmoteMap>())
+    , nextSharedChatSessionProbe_(QDateTime::currentDateTime())
 {
     qCDebug(chatterinoTwitch) << "[TwitchChannel" << name << "] Opened";
 
     this->signalHolder_.managedConnect(
         getApp()->getAccounts()->twitch.currentUserAboutToChange,
         [this](const auto & /*oldAccount*/, const auto & /*newAccount*/) {
+            qCDebug(chatterinoTwitchEventSub)
+                << "Current user about to change, drop all eventsub handles in "
+                   "preparation"
+                << this->roomId();
             this->eventSubChannelChatUserMessageHoldHandle.reset();
             this->eventSubChannelChatUserMessageUpdateHandle.reset();
             this->eventSubChannelModerateHandle.reset();
@@ -178,6 +170,11 @@ TwitchChannel::TwitchChannel(const QString &name)
         this->cleanUpReplyThreads();
     });
     this->threadClearTimer_.start(5 * 60 * 1000);
+
+    QObject::connect(&this->nextSharedChatSessionUpdateTimer_, &QTimer::timeout,
+                     &this->lifetimeGuard_, [this] {
+                         this->refreshSharedChatSessionState();
+                     });
 
     this->signalHolder_.managedConnect(
         getApp()->getAccounts()->twitch.emotesReloaded,
@@ -501,9 +498,9 @@ void TwitchChannel::addQueuedRedemption(const QString &rewardId,
                                         Communi::IrcMessage *message)
 {
     this->waitingRedemptions_.push_back({
-        rewardId,
-        originalContent,
-        {message->clone(), {}},
+        .rewardID = rewardId,
+        .originalContent = originalContent,
+        .message = {message->clone(), {}},
     });
 }
 
@@ -513,9 +510,11 @@ void TwitchChannel::addChannelPointReward(const ChannelPointReward &reward)
 
     if (!reward.isUserInputRequired)
     {
-        this->addMessage(MessageBuilder::makeChannelPointRewardMessage(
-                             reward, this->isMod(), this->isBroadcaster()),
-                         MessageContext::Original);
+        const auto [msg, highlights] =
+            MessageBuilder::makeChannelPointRewardMessage(
+                reward, this->isMod(), this->isBroadcaster(), this);
+        this->addMessage(msg, MessageContext::Original);
+        MessageBuilder::triggerHighlights(this, highlights);
         return;
     }
 
@@ -598,6 +597,10 @@ void TwitchChannel::updateStreamStatus(
     if (helixStream)
     {
         auto stream = *helixStream;
+        if (!stream.userName.isEmpty())
+        {
+            this->updateDisplayName(stream.userName);
+        }
         {
             auto status = this->streamStatus_.access();
             status->streamId = stream.id;
@@ -644,24 +647,36 @@ void TwitchChannel::onLiveStatusChanged(bool isLive, bool isInitialUpdate)
 {
     // Similar code exists in NotificationController::updateFakeChannel.
     // Since we're a TwitchChannel, we also send a message here.
+    const HelixMinimalUser channel{
+        .id = this->roomId(),
+        .login = this->getName(),
+        .displayName = this->nameOptions.actualDisplayName,
+    };
     if (isLive)
     {
         qCDebug(chatterinoTwitch).nospace().noquote()
             << "[TwitchChannel " << this->getName() << "] Online";
 
+        QString streamId;
+        QString title;
+        {
+            const auto streamStatus = this->accessStreamStatus();
+            streamId = streamStatus->streamId;
+            title = streamStatus->title;
+        }
         getApp()->getNotifications()->notifyTwitchChannelLive({
             .channelId = this->roomId(),
+            .streamId = streamId,
             .channelName = this->getName(),
-            .displayName = this->getDisplayName(),
-            .title = this->accessStreamStatus()->title,
+            .displayName = channel.displayName,
+            .title = title,
             .isInitialUpdate = isInitialUpdate,
         });
 
         // Channel live message
         this->addMessage(
             MessageBuilder::makeLiveMessage(
-                this->getDisplayName(), this->roomId(),
-                this->accessStreamStatus()->title,
+                channel, title,
                 {MessageFlag::System, MessageFlag::DoNotTriggerNotification}),
             MessageContext::Original);
     }
@@ -671,8 +686,7 @@ void TwitchChannel::onLiveStatusChanged(bool isLive, bool isInitialUpdate)
             << "[TwitchChannel " << this->getName() << "] Offline";
 
         // Channel offline message
-        this->addMessage(MessageBuilder::makeOfflineSystemMessage(
-                             this->getDisplayName(), this->roomId()),
+        this->addMessage(MessageBuilder::makeOfflineSystemMessage(channel),
                          MessageContext::Original);
 
         getApp()->getNotifications()->notifyTwitchChannelOffline(
@@ -769,6 +783,7 @@ void TwitchChannel::roomIdChanged()
     this->joinBttvChannel();
     this->listenSevenTVCosmetics();
     getApp()->getTwitchLiveController()->add(this->sharedFromThis());
+    this->refreshPinnedMessage();
 }
 
 QString TwitchChannel::prepareMessage(const QString &message) const
@@ -922,6 +937,12 @@ void TwitchChannel::setMod(bool value)
         this->mod_ = value;
 
         this->userStateChanged.invoke();
+
+        if (value)
+        {
+            // Gained mod privileges - fetch the current pin
+            this->refreshPinnedMessage();
+        }
     }
 }
 
@@ -1035,7 +1056,7 @@ SharedAccessGuard<const TwitchChannel::StreamStatus>
     return this->streamStatus_.accessConst();
 }
 
-std::optional<EmotePtr> TwitchChannel::twitchEmote(const EmoteName &name) const
+std::optional<EmotePtr> TwitchChannel::twitchEmote(EmoteNameView name) const
 {
     auto emotes = this->localTwitchEmotes();
     auto it = emotes->find(name);
@@ -1047,7 +1068,7 @@ std::optional<EmotePtr> TwitchChannel::twitchEmote(const EmoteName &name) const
     return it->second;
 }
 
-std::optional<EmotePtr> TwitchChannel::bttvEmote(const EmoteName &name) const
+std::optional<EmotePtr> TwitchChannel::bttvEmote(EmoteNameView name) const
 {
     auto emotes = this->bttvEmotes_.get();
     auto it = emotes->find(name);
@@ -1059,7 +1080,7 @@ std::optional<EmotePtr> TwitchChannel::bttvEmote(const EmoteName &name) const
     return it->second;
 }
 
-std::optional<EmotePtr> TwitchChannel::ffzEmote(const EmoteName &name) const
+std::optional<EmotePtr> TwitchChannel::ffzEmote(EmoteNameView name) const
 {
     auto emotes = this->ffzEmotes_.get();
     auto it = emotes->find(name);
@@ -1071,7 +1092,7 @@ std::optional<EmotePtr> TwitchChannel::ffzEmote(const EmoteName &name) const
     return it->second;
 }
 
-std::optional<EmotePtr> TwitchChannel::seventvEmote(const EmoteName &name) const
+std::optional<EmotePtr> TwitchChannel::seventvEmote(EmoteNameView name) const
 {
     auto emotes = this->seventvEmotes_.get();
     auto it = emotes->find(name);
@@ -1289,12 +1310,13 @@ void TwitchChannel::updateSeventvData(const QString &newUserID,
 void TwitchChannel::addOrReplaceLiveUpdatesAddRemove(bool isEmoteAdd,
                                                      const QString &platform,
                                                      const QString &actor,
-                                                     const QString &emoteName)
+                                                     const QString &emoteName,
+                                                     const QDateTime &now)
 {
     if (this->tryReplaceLastLiveUpdateAddOrRemove(
             isEmoteAdd ? MessageFlag::LiveUpdatesAdd
                        : MessageFlag::LiveUpdatesRemove,
-            platform, actor, emoteName))
+            platform, actor, emoteName, now))
     {
         return;
     }
@@ -1305,13 +1327,13 @@ void TwitchChannel::addOrReplaceLiveUpdatesAddRemove(bool isEmoteAdd,
     if (isEmoteAdd)
     {
         msg = MessageBuilder(liveUpdatesAddEmoteMessage, platform, actor,
-                             this->lastLiveUpdateEmoteNames_)
+                             this->lastLiveUpdateEmoteNames_, now)
                   .release();
     }
     else
     {
         msg = MessageBuilder(liveUpdatesRemoveEmoteMessage, platform, actor,
-                             this->lastLiveUpdateEmoteNames_)
+                             this->lastLiveUpdateEmoteNames_, now)
                   .release();
     }
     this->lastLiveUpdateEmotePlatform_ = platform;
@@ -1322,15 +1344,14 @@ void TwitchChannel::addOrReplaceLiveUpdatesAddRemove(bool isEmoteAdd,
 
 bool TwitchChannel::tryReplaceLastLiveUpdateAddOrRemove(
     MessageFlag op, const QString &platform, const QString &actor,
-    const QString &emoteName)
+    const QString &emoteName, const QDateTime &now)
 {
     if (this->lastLiveUpdateEmotePlatform_ != platform)
     {
         return false;
     }
     auto last = this->lastLiveUpdateMessage_.lock();
-    if (!last || !last->flags.has(op) ||
-        last->parseTime < QTime::currentTime().addSecs(-5) ||
+    if (!last || !last->flags.has(op) || last->timestamp < now.addSecs(-5) ||
         last->loginName != actor)
     {
         return false;
@@ -1342,19 +1363,15 @@ bool TwitchChannel::tryReplaceLastLiveUpdateAddOrRemove(
         if (op == MessageFlag::LiveUpdatesAdd)
         {
             return {
-                liveUpdatesAddEmoteMessage,
-                platform,
-                last->loginName,
-                this->lastLiveUpdateEmoteNames_,
+                liveUpdatesAddEmoteMessage,      platform, last->loginName,
+                this->lastLiveUpdateEmoteNames_, now,
             };
         }
 
         // op == RemoveEmoteMessage
         return {
-            liveUpdatesRemoveEmoteMessage,
-            platform,
-            last->loginName,
-            this->lastLiveUpdateEmoteNames_,
+            liveUpdatesRemoveEmoteMessage,   platform, last->loginName,
+            this->lastLiveUpdateEmoteNames_, now,
         };
     };
 
@@ -1378,26 +1395,6 @@ void TwitchChannel::messageRemovedFromStart(const MessagePtr &msg)
             this->threads_.erase(msg->replyThread->rootId());
         }
     }
-}
-
-const QString &TwitchChannel::subscriptionUrl()
-{
-    return this->subscriptionUrl_;
-}
-
-const QString &TwitchChannel::channelUrl()
-{
-    return this->channelUrl_;
-}
-
-const QString &TwitchChannel::popoutPlayerUrl()
-{
-    return this->popoutPlayerUrl_;
-}
-
-int TwitchChannel::chatterCount() const
-{
-    return this->chatterCount_;
 }
 
 bool TwitchChannel::setLive(bool newLiveStatus)
@@ -1559,9 +1556,13 @@ void TwitchChannel::refreshPubSub()
     auto currentAccount = getApp()->getAccounts()->twitch.getCurrent();
 
     getApp()->getTwitchPubSub()->listenToChannelPointRewards(roomId);
+    getApp()->getTwitchPubSub()->listenToPinnedChatUpdates(roomId);
 
     if (currentAccount->isAnon())
     {
+        qCDebug(chatterinoTwitchEventSub)
+            << "Current account is anon - drop all privileged eventsub handles"
+            << this->roomId();
         this->eventSubChannelModerateHandle.reset();
         this->eventSubAutomodMessageHoldHandle.reset();
         this->eventSubAutomodMessageUpdateHandle.reset();
@@ -1576,6 +1577,10 @@ void TwitchChannel::refreshPubSub()
 
     if (this->hasModRights())
     {
+        qCDebug(chatterinoTwitchEventSub)
+            << "Current account is mod - subscribe to privileged eventsub "
+               "handles"
+            << this->roomId();
         this->eventSubChannelModerateHandle =
             getApp()->getEventSub()->subscribe(eventsub::SubscriptionRequest{
                 .subscriptionType = "channel.moderate",
@@ -1667,6 +1672,10 @@ void TwitchChannel::refreshPubSub()
     }
     else
     {
+        qCDebug(chatterinoTwitchEventSub)
+            << "Current account is no longer a moderator - drop privileged "
+               "eventsub handles"
+            << this->roomId();
         this->eventSubChannelModerateHandle.reset();
         this->eventSubAutomodMessageHoldHandle.reset();
         this->eventSubAutomodMessageUpdateHandle.reset();
@@ -1735,12 +1744,11 @@ void TwitchChannel::refreshChatters()
     getHelix()->getChatters(
         this->roomId(),
         getApp()->getAccounts()->twitch.getCurrent()->getUserId(),
-        MAX_CHATTERS_TO_FETCH,
+        MAX_CHATTERS_TO_FETCH, nullptr,
         [weak = this->weakFromThis()](const auto &result) {
             if (auto shared = weak.lock())
             {
                 shared->updateOnlineChatters(result.chatters);
-                shared->chatterCount_ = result.total;
             }
         },
         // Refresh chatters should only be used when failing silently is an option
@@ -2001,7 +2009,8 @@ void TwitchChannel::createClip(const QString &title,
                 .emplace<TextElement>("Copy link to clipboard",
                                       MessageElementFlag::Text,
                                       MessageColor::Link)
-                ->setLink(Link(Link::CopyToClipboard, CLIPS_LINK.arg(clip.id)));
+                ->setLink(Link(Link::CopyToClipboard,
+                               u"https://clips.twitch.tv/" % clip.id));
             // separator text
             builder.emplace<TextElement>("or", MessageElementFlag::Text,
                                          MessageColor::System);
@@ -2025,60 +2034,61 @@ void TwitchChannel::createClip(const QString &title,
             switch (error)
             {
                 case HelixClipError::ClipsUnavailable: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_UNAVAILABLE_TEXT.arg(errorMessage),
-                        MessageElementFlag::Text, MessageColor::System);
-                    text =
-                        CLIPS_FAILURE_CLIPS_UNAVAILABLE_TEXT.arg(errorMessage);
+                    text = u"Failed to create a clip - clips are temporarily "
+                           u"unavailable: " %
+                           errorMessage;
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::ClipsDisabled: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_DISABLED_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_CLIPS_DISABLED_TEXT;
+                    text = "Failed to create a clip - the streamer has clips "
+                           "disabled in their channel.";
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::ClipsRestricted: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_RESTRICTED_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_CLIPS_RESTRICTED_TEXT;
+                    text = "Failed to create a clip - the streamer has "
+                           "restricted clip creation to subscribers, or "
+                           "followers of an unknown duration.";
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::ClipsRestrictedCategory: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_CLIPS_RESTRICTED_CATEGORY_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_CLIPS_RESTRICTED_CATEGORY_TEXT;
+                    text = "Failed to create a clip - the streamer has "
+                           "disabled clips while in this category.";
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
 
                 case HelixClipError::UserNotAuthenticated: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_NOT_AUTHENTICATED_TEXT,
-                        MessageElementFlag::Text, MessageColor::System);
+                    builder.emplace<TextElement>("Failed to create a clip - "
+                                                 "you need to re-authenticate.",
+                                                 MessageElementFlag::Text,
+                                                 MessageColor::System);
                     builder
-                        .emplace<TextElement>(LOGIN_PROMPT_TEXT,
-                                              MessageElementFlag::Text,
-                                              MessageColor::Link)
-                        ->setLink(ACCOUNTS_LINK);
-                    text = QString("%1 %2").arg(
-                        CLIPS_FAILURE_NOT_AUTHENTICATED_TEXT,
-                        LOGIN_PROMPT_TEXT);
+                        .emplace<TextElement>(
+                            "Click here to add your account again.",
+                            MessageElementFlag::Text, MessageColor::Link)
+                        ->setLink({Link::OpenAccountsPage, QString()});
+                    text = "Failed to create a clip - you need to "
+                           "re-authenticate. Click here to add your account "
+                           "again.";
                 }
                 break;
 
                 // This would most likely happen if the service is down, or if the JSON payload returned has changed format
                 case HelixClipError::Unknown:
                 default: {
-                    builder.emplace<TextElement>(
-                        CLIPS_FAILURE_UNKNOWN_ERROR_TEXT.arg(errorMessage),
-                        MessageElementFlag::Text, MessageColor::System);
-                    text = CLIPS_FAILURE_UNKNOWN_ERROR_TEXT.arg(errorMessage);
+                    text = u"Failed to create a clip: " % errorMessage;
+                    builder.emplace<TextElement>(text, MessageElementFlag::Text,
+                                                 MessageColor::System);
                 }
                 break;
             }
@@ -2518,6 +2528,235 @@ void TwitchChannel::setSendWait(int seconds)
 bool TwitchChannel::isLoadingRecentMessages() const
 {
     return this->loadingRecentMessages_.test();
+}
+
+const std::vector<HelixMinimalUser> &
+    TwitchChannel::getSharedChatSessionParticipants() const
+{
+    return this->sharedChatSessionParticipants_;
+}
+
+void TwitchChannel::probeSharedChatSession()
+{
+    auto now = QDateTime::currentDateTime();
+
+    if (!this->nextSharedChatSessionUpdateTimer_.isActive() &&
+        now >= this->nextSharedChatSessionProbe_)
+    {
+        this->nextSharedChatSessionProbe_ = now.addSecs(30);
+        this->refreshSharedChatSessionState();
+    }
+}
+
+void TwitchChannel::refreshSharedChatSessionState()
+{
+    getHelix()->getSharedChatSession(
+        this->roomId(),
+        [this,
+         weak = this->weakFromThis()](const HelixSharedChatSession &session) {
+            const auto self = weak.lock();
+            if (!self)
+            {
+                return;
+            }
+
+            auto intervalSecs = std::clamp(
+                getSettings()->sharedChatSessionRefreshInterval.getValue(), 5,
+                999);
+            this->nextSharedChatSessionUpdateTimer_.setInterval(intervalSecs *
+                                                                1000);
+
+            if (session.participantIds.empty())
+            {
+                // Allow immediate re-probe
+                this->nextSharedChatSessionProbe_ =
+                    QDateTime::currentDateTime();
+                this->nextSharedChatSessionUpdateTimer_.stop();
+
+                this->sharedChatSessionParticipants_.clear();
+                this->sharedChatSessionParticipantIds_.clear();
+
+                this->sharedChatStatusChanged.invoke({});
+
+                return;
+            }
+
+            bool participantsDiffer =
+                session.participantIds.size() - 1 !=
+                this->sharedChatSessionParticipantIds_.size();
+            if (!participantsDiffer)
+            {
+                for (const auto &broadcasterID : session.participantIds)
+                {
+                    if (this->roomId() == broadcasterID)
+                    {
+                        continue;
+                    }
+
+                    if (!this->sharedChatSessionParticipantIds_.contains(
+                            broadcasterID))
+                    {
+                        participantsDiffer = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!participantsDiffer)
+            {
+                return;
+            }
+
+            getHelix()->fetchUsers(
+                session.participantIds, {},
+                [this, weak = this->weakFromThis()](const auto &users) {
+                    const auto self = weak.lock();
+                    if (!self)
+                    {
+                        return;
+                    }
+
+                    this->sharedChatSessionParticipants_.clear();
+                    this->sharedChatSessionParticipantIds_.clear();
+
+                    for (const auto &user : users)
+                    {
+                        if (user.id != this->roomId())
+                        {
+                            this->sharedChatSessionParticipantIds_.insert(
+                                user.id);
+                            this->sharedChatSessionParticipants_.push_back(
+                                {user.id, user.login, user.displayName});
+                        }
+                    }
+
+                    this->nextSharedChatSessionUpdateTimer_.start();
+
+                    this->sharedChatStatusChanged.invoke(
+                        this->sharedChatSessionParticipants_);
+                },
+                [] {
+                    qCWarning(chatterinoTwitch) << "Failed to get user info";
+                });
+        },
+        [](HelixGetSharedChatSessionError error, const QString &message) {
+            QString errorMessage = "Failed to get shared chat session state: ";
+
+            switch (error)
+            {
+                case HelixGetSharedChatSessionError::InvalidBroadcasterId: {
+                    errorMessage += "Invalid broadcaster ID";
+                }
+                break;
+
+                case HelixGetSharedChatSessionError::UserMissingScope: {
+                    errorMessage +=
+                        "Missing required scope. Re-login with your "
+                        "account and try again.";
+                }
+                break;
+
+                case HelixGetSharedChatSessionError::UserNotAuthorized: {
+                    errorMessage +=
+                        "you don't have permission to perform that action.";
+                }
+                break;
+
+                case HelixGetSharedChatSessionError::Unknown: {
+                    errorMessage += "Unknown error";
+                }
+                break;
+
+                case HelixGetSharedChatSessionError::Forwarded: {
+                    errorMessage += message;
+                }
+                break;
+            }
+
+            qCWarning(chatterinoTwitch) << errorMessage;
+        });
+}
+
+void TwitchChannel::refreshPinnedMessage()
+{
+    auto currentAccount = getApp()->getAccounts()->twitch.getCurrent();
+    if (!currentAccount || currentAccount->isAnon())
+    {
+        return;
+    }
+
+    const auto requestId = ++this->pinnedMessageRequestId_;
+    getHelix()->getPinnedChatMessage(
+        this->roomId(), currentAccount->getUserId(),
+        [weak = this->weakFromThis(),
+         requestId](std::optional<HelixPinnedChatMessage> msg) {
+            auto self = weak.lock();
+            if (!self || self->pinnedMessageRequestId_ != requestId)
+            {
+                return;
+            }
+            if (msg)
+            {
+                self->pinnedMessage_ =
+                    std::make_unique<const HelixPinnedChatMessage>(
+                        std::move(*msg));
+            }
+            else
+            {
+                self->pinnedMessage_ = nullptr;
+            }
+            self->pinnedMessageChanged.invoke();
+        },
+        [](const QString &error) {
+            qCWarning(chatterinoTwitch)
+                << "Failed to fetch pinned message:" << error;
+        });
+}
+
+const HelixPinnedChatMessage *TwitchChannel::getPinnedMessage() const
+{
+    return this->pinnedMessage_.get();
+}
+
+void TwitchChannel::clearPinnedMessage()
+{
+    if (!this->pinnedMessage_)
+    {
+        return;
+    }
+    this->pinnedMessage_.reset();
+    this->pinnedMessageChanged.invoke();
+}
+
+void TwitchChannel::unpinCurrentMessage()
+{
+    if (!this->pinnedMessage_)
+    {
+        return;
+    }
+
+    auto currentAccount = getApp()->getAccounts()->twitch.getCurrent();
+    if (!currentAccount || currentAccount->isAnon())
+    {
+        return;
+    }
+
+    const auto msgId = this->pinnedMessage_->messageID;
+    getHelix()->unpinChatMessage(
+        this->roomId(), currentAccount->getUserId(), msgId,
+        [weak = this->weakFromThis()] {
+            auto self = weak.lock();
+            if (!self)
+            {
+                return;
+            }
+            self->pinnedMessage_.reset();
+            self->pinnedMessageChanged.invoke();
+        },
+        [](HelixUnpinMessageError /*error*/, const QString &message) {
+            qCWarning(chatterinoTwitch)
+                << "Failed to unpin message:" << message;
+        });
 }
 
 }  // namespace chatterino
