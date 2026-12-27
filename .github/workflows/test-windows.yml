@@ -76,8 +76,9 @@ jobs:
           restore-keys: |
             sccache-test-${{ matrix.os }}-clang${{ env.LLVM_VERSION }}-${{ matrix.qt-version }}
 
-      - name: Cache conan packages
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore conan cache
+        id: conan-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           key: ${{ runner.os }}-conan-user-${{ hashFiles('**/conanfile.py') }}${{ env.C2_CONAN_CACHE_SUFFIX }}
           path: ~/.conan2/
@@ -155,3 +156,13 @@ jobs:
 
       - name: Clean Conan cache
         run: conan cache clean --source --build --download "*"
+
+      - name: Save conan cache
+        if: >-
+          steps.conan-cache.outputs.cache-hit != 'true' &&
+          github.event_name == 'push' &&
+          github.ref == 'refs/heads/master'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.conan-cache.outputs.cache-primary-key }}
+          path: ~/.conan2/
