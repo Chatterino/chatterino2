@@ -535,3 +535,33 @@ TEST(FormatTime, formatLongFriendlyDuration)
             << "from=" << c.from << " to=" << c.to << " expected=" << c.dur;
     }
 }
+
+TEST(FormatTime, formatCountdown)
+{
+    struct Case {
+        std::chrono::milliseconds input;
+        QStringView output;
+    };
+    std::vector<Case> cases{
+        {.input = 0ms, .output = u"00:00"},
+        {.input = 1ms, .output = u"00:01"},
+        {.input = 999ms, .output = u"00:01"},
+        {.input = 1s, .output = u"00:01"},
+        {.input = 1001ms, .output = u"00:02"},
+        {.input = 4200ms, .output = u"00:05"},
+        {.input = 59s, .output = u"00:59"},
+        {.input = 60s, .output = u"01:00"},
+        {.input = 10min + 3s, .output = u"10:03"},
+        {.input = 59min + 59s, .output = u"59:59"},
+        {.input = 59min + 59s + 1ms, .output = u"1:00:00"},
+        {.input = 1h, .output = u"1:00:00"},
+        {.input = 1h + 2min + 3s, .output = u"1:02:03"},
+        {.input = 25h + 2s, .output = u"25:00:02"},
+    };
+
+    for (const auto &c : cases)
+    {
+        ASSERT_EQ(formatCountdown(c.input), c.output)
+            << "Input: " << c.input.count() << "ms";
+    }
+}

@@ -186,7 +186,7 @@ function c2.MessageElementBase:add_flags(flags) end
 ---@field user_id string The ID of the sender
 ---@field channel_name string The name of the channel this message appeared in
 ---@field username_color string The color of the username
----@field server_received_time number The time the server received the message (in milliseconds since epoch)
+---@field timestamp number The message timestamp (in milliseconds since epoch)
 ---@field highlight_color string The color of the highlight or empty
 ---@field frozen boolean If this is set, Lua plugins can't modify this message (as it's visible to the user).
 c2.Message = {}
@@ -218,11 +218,11 @@ function c2.Message:clone() end
 ---@field user_id? string The ID of the user who sent the message
 ---@field channel_name? string The name of the channel this message appeared in
 ---@field username_color? string The color of the username
----@field server_received_time? number The time the server received the message (in milliseconds since epoch)
+---@field timestamp? number The message timestamp (in milliseconds since epoch)
 ---@field highlight_color? string|nil The color of the highlight (if any)
 ---@field elements? (MessageElementInit|MessageElement)[] The elements of the message
 
----@alias MessageColor "text"|"link"|"system"|string A color for a text element - "text", "link", and "system" are special values that take the current theme into account
+---@alias MessageColor "text"|"link"|"system"|string A color for a text element - "text", "link", and "system" are special values that take the current theme into account. Colors prefixed with "username:" (e.g. "username:#ff0000") are the color of a user's username, so they might look different in chat if "Readable username colors" is enabled
 
 --- Creates a new message
 ---

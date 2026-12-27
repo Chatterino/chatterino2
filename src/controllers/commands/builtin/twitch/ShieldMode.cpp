@@ -4,11 +4,9 @@
 
 #include "controllers/commands/builtin/twitch/ShieldMode.hpp"
 
-#include "Application.hpp"
-#include "controllers/accounts/AccountController.hpp"
 #include "controllers/commands/CommandContext.hpp"
 #include "providers/twitch/api/Helix.hpp"
-#include "providers/twitch/TwitchAccount.hpp"
+#include "providers/twitch/TwitchAccount.hpp"  // IWYU pragma: keep
 #include "providers/twitch/TwitchChannel.hpp"
 
 namespace chatterino::commands {
@@ -26,10 +24,8 @@ QString toggleShieldMode(const CommandContext &ctx, bool isActivating)
         return {};
     }
 
-    auto user = getApp()->getAccounts()->twitch.getCurrent();
-
     // Avoid Helix calls without Client ID and/or OAuth Token
-    if (user->isAnon())
+    if (ctx.executor->isAnon())
     {
         ctx.channel->addSystemMessage(
             QStringLiteral("You must be logged in to use the %1 command.")
@@ -38,7 +34,7 @@ QString toggleShieldMode(const CommandContext &ctx, bool isActivating)
     }
 
     getHelix()->updateShieldMode(
-        ctx.twitchChannel->roomId(), user->getUserId(), isActivating,
+        ctx.twitchChannel->roomId(), ctx.executor->getUserId(), isActivating,
         [channel = ctx.channel](const auto &res) {
             if (!res.isActive)
             {

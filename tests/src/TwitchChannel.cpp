@@ -44,6 +44,29 @@ public:
     mock::EmptyLogging logging;
 };
 
+class MockApplication : public mock::BaseApplication
+{
+public:
+    AccountController *getAccounts() override
+    {
+        return &this->accounts;
+    }
+
+    ITwitchIrcServer *getTwitch() override
+    {
+        return &this->twitch;
+    }
+
+    ILogging *getChatLogger() override
+    {
+        return &this->logging;
+    }
+
+    AccountController accounts;
+    mock::MockTwitchIrcServer twitch;
+    mock::EmptyLogging logging;
+};
+
 }  // namespace
 
 TEST(TwitchChannel, LiveUpdateGrouping)
@@ -59,7 +82,7 @@ TEST(TwitchChannel, LiveUpdateGrouping)
     addEmote("FirstEmote", time);
     ASSERT_EQ(channel->countMessages(), 1);
     auto first = channel->getLastMessage();
-    EXPECT_EQ(first->serverReceivedTime, time);
+    EXPECT_EQ(first->timestamp, time);
 
     // Grouping considers the date, not only the time.
     const auto nextDay = time.addDays(1);
@@ -74,11 +97,20 @@ TEST(TwitchChannel, LiveUpdateGrouping)
     auto grouped = channel->getLastMessage();
     EXPECT_TRUE(grouped->messageText.contains("SecondEmote"));
     EXPECT_TRUE(grouped->messageText.contains("ThirdEmote"));
-    EXPECT_EQ(grouped->serverReceivedTime, nextDay.addSecs(4));
+    EXPECT_EQ(grouped->timestamp, nextDay.addSecs(4));
 
     // Updates more than five seconds apart start a new group.
     addEmote("FourthEmote", nextDay.addSecs(10));
     EXPECT_EQ(channel->countMessages(), 3);
+}
+
+TEST(TwitchChannel, NameOptions)
+{
+    MockApplication app;
+    auto channel = std::make_shared<TwitchChannel>("testchannel");
+    ASSERT_EQ(channel->getName(), "testchannel");
+    ASSERT_EQ(channel->getDisplayName(), "testchannel");
+    ASSERT_EQ(channel->getLocalizedName(), "testchannel");
 }
 
 }  // namespace chatterino

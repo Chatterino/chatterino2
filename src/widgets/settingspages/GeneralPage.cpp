@@ -27,6 +27,7 @@
 #include "widgets/settingspages/GeneralPageView.hpp"
 #include "widgets/settingspages/SettingWidget.hpp"
 
+#include <QCompleter>
 #include <QDesktopServices>
 #include <QFileDialog>
 #include <QFontDialog>
@@ -530,7 +531,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                      "match the width of Twitch web chat.")
         ->addTo(layout);
 
-    layout.addDropdown<QString>(
+    auto *timestampFormatDropdown = layout.addDropdown<QString>(
         "Message timestamp format",
         {"Disable", "h:mm", "hh:mm", "h:mm a", "hh:mm a", "h:mm:ss", "hh:mm:ss",
          "h:mm:ss a", "hh:mm:ss a", "h:mm:ss.zzz", "h:mm:ss.zzz a",
@@ -548,6 +549,7 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                                    : args.value;
         },
         true, "a = am/pm, zzz = milliseconds");
+    timestampFormatDropdown->completer()->setCaseSensitivity(Qt::CaseSensitive);
 
     SettingWidget::checkbox("Show header timestamps", s.showHeaderTimestamps)
         ->addTo(layout);
@@ -567,6 +569,31 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         ->setTooltip("Twitch GIFs will be shown inline. When disabled, they're "
                      "shown as links.")
         ->addTo(layout);
+
+    auto *twitchGifSize = layout.addDropdown<float>(
+        "Twitch GIF size",
+        {"0.5x", "0.75x", "Default", "1.25x", "1.4x (Twitch)", "1.5x", "2x"},
+        s.twitchGifScale,
+        [](auto value) {
+            if (value == 1)
+            {
+                return QString("Default");
+            }
+            if (qFuzzyCompare(value, 1.4F))
+            {
+                return QString("1.4x (Twitch)");
+            }
+            return QString::number(value) + "x";
+        },
+        [](const auto &args) {
+            return fuzzyToFloat(args.value, 1.F);
+        });
+    twitchGifSize->setEnabled(s.showTwitchGifs);
+    s.showTwitchGifs.connect(
+        [twitchGifSize](bool enabled) {
+            twitchGifSize->setEnabled(enabled);
+        },
+        this->managedConnections_);
 
     layout.addDropdown<int>(
         "Limit message height",
@@ -650,6 +677,15 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         },
         [](auto args) {
             return fuzzyToFloat(args.value, 1.f);
+        });
+
+    layout.addDropdown<float>(
+        "Gigantified emote size", {"1x", "2x", "4x"}, s.gigantifiedEmoteScale,
+        [](auto value) {
+            return QString::number(value) + "x";
+        },
+        [](const auto &args) {
+            return fuzzyToFloat(args.value, 4.F);
         });
 
     SettingWidget::checkbox("Remove spaces between emotes",
@@ -959,15 +995,18 @@ void GeneralPage::initLayout(GeneralPageView &layout)
             "to point your browser extension to this copy of Chatterino. "
             "You may manually register it below.");
         layout.addButton("Register browser integration", [this] {
-            if (registerNmHost(getApp()->getPaths()))
+            const auto result = registerNmHost(getApp()->getPaths());
+            if (result)
             {
                 QMessageBox::information(this, "Registration Successful",
                                          "Browser integration registered.");
             }
             else
             {
-                QMessageBox::warning(this, "Registration Failed",
-                                     "Failed to register browser integration.");
+                QMessageBox::warning(
+                    this, "Registration Failed",
+                    "Failed to register browser integration:\n" +
+                        result.error());
             }
         });
     }
@@ -1405,6 +1444,12 @@ void GeneralPage::initLayout(GeneralPageView &layout)
         SettingWidget::checkbox("Open links in incognito/private mode",
                                 s.openLinksIncognito)
             ->addTo(layout);
+
+        SettingWidget::checkbox(
+            "Open streams and players in incognito/private mode",
+            s.openStreamsIncognito)
+            ->conditionallyEnabledBy(s.openLinksIncognito)
+            ->addTo(layout);
     }
 
     SettingWidget::customCheckbox(
@@ -1432,6 +1477,12 @@ void GeneralPage::initLayout(GeneralPageView &layout)
                             s.colorizeNicknames)
         ->setTooltip("Grant a random color to users who never set a color for "
                      "themselves")
+        ->addTo(layout);
+
+    SettingWidget::checkbox("Readable username colors",
+                            s.readableUsernameColors)
+        ->setTooltip(
+            "Adjust username colors to be readable on the current theme.")
         ->addTo(layout);
 
     SettingWidget::checkbox("Mention users with a comma",
@@ -1583,14 +1634,8 @@ void GeneralPage::initLayout(GeneralPageView &layout)
 
     SettingWidget::checkbox("Show Twitch whispers inline", s.inlineWhispers)
         ->setTooltip("Show whispers as messages in all splits instead of just "
-                     "/whispers.")
-        ->addTo(layout);
-
-    SettingWidget::checkbox("Highlight received inline whispers",
-                            s.highlightInlineWhispers)
-        ->setTooltip(
-            "Highlight the whispers shown in all splits.\nIf \"Show Twitch "
-            "whispers inline\" is disabled, this setting will do nothing.")
+                     "/whispers.\nHighlighting of this is now controlled in "
+                     "the Highlights page.")
         ->addTo(layout);
 
     SettingWidget::checkbox(
