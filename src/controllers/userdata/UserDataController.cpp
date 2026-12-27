@@ -4,9 +4,12 @@
 
 #include "controllers/userdata/UserDataController.hpp"
 
+#include "debug/Benchmark.hpp"
 #include "singletons/Paths.hpp"
 #include "util/CombinePath.hpp"
 #include "util/Helpers.hpp"
+
+#include <type_traits>
 
 namespace {
 
@@ -23,8 +26,13 @@ std::shared_ptr<pajlada::Settings::SettingManager> initSettingsInstance(
 
     sm->setBackupEnabled(true);
     sm->setBackupSlots(9);
+
+    using SaveMethod = pajlada::Settings::SettingManager::SaveMethod;
     sm->saveMethod =
-        pajlada::Settings::SettingManager::SaveMethod::SaveAllTheTime;
+        static_cast<SaveMethod>(static_cast<std::underlying_type_t<SaveMethod>>(
+                                    SaveMethod::SaveOnSettingChange) |
+                                static_cast<std::underlying_type_t<SaveMethod>>(
+                                    SaveMethod::OnlySaveIfChanged));
 
     return sm;
 }
@@ -35,7 +43,8 @@ namespace chatterino {
 
 UserDataController::UserDataController(const Paths &paths)
     : sm(initSettingsInstance(paths))
-    , setting("/users", this->sm)
+    , setting("/users", pajlada::Settings::SettingOption::CompareBeforeSet,
+              this->sm)
 {
     this->sm->load();
     this->users = this->setting.getValue();
@@ -97,6 +106,77 @@ void UserDataController::setUserColor(const QString &userID,
     }
 
     this->update(std::move(c), std::move(lock));
+}
+
+void UserDataController::saveSnapshot()
+{
+    BenchmarkGuard benchmark("UserDataController::saveSnapshot");
+
+    auto *d = new rapidjson::Document(rapidjson::kObjectType);
+    rapidjson::Document::AllocatorType &a = d->GetAllocator();
+
+    auto storeSettingInSnapshot = [&](auto &setting) {
+        rapidjson::Value key(setting.getPath().c_str(), a);
+        auto settingData = setting.getData().lock();
+        if (!settingData)
+        {
+            return;
+        }
+        auto *curVal = settingData->unmarshalJSON();
+        if (curVal == nullptr)
+        {
+            return;
+        }
+
+        rapidjson::Value val;
+        val.CopyFrom(*curVal, a);
+        d->AddMember(key.Move(), val.Move(), a);
+    };
+
+    storeSettingInSnapshot(this->setting);
+
+    this->snapshot_.reset(d);
+}
+
+void UserDataController::restoreSnapshot()
+{
+    if (!this->snapshot_)
+    {
+        return;
+    }
+
+    BenchmarkGuard benchmark("UserDataController::restoreSnapshot");
+
+    const auto &snapshot = *this->snapshot_;
+
+    if (!snapshot.IsObject())
+    {
+        return;
+    }
+
+    auto restoreSettingFromSnapshot = [&snapshot](auto &setting) {
+        const char *path = setting.getPath().c_str();
+
+        if (!snapshot.HasMember(path))
+        {
+            return;
+        }
+
+        auto settingData = setting.getData().lock();
+        if (!settingData)
+        {
+            return;
+        }
+
+        pajlada::Settings::SignalArgs args;
+        // NOTE: The settings library doesn't allow for custom sources. Preferably, we'd be able to provide something like a custom enum here and be explicit that this is from a "restore snapshot" event.
+        args.source = pajlada::Settings::SignalArgs::Source::External;
+        args.compareBeforeSet = true;
+
+        settingData->marshalJSON(snapshot[path], std::move(args));
+    };
+
+    restoreSettingFromSnapshot(this->setting);
 }
 
 void UserDataController::update(

@@ -15,6 +15,7 @@
 #include <QColor>
 #include <QString>
 
+#include <memory>
 #include <optional>
 #include <shared_mutex>
 #include <unordered_map>
@@ -55,6 +56,9 @@ public:
 
     pajlada::Signals::NoArgSignal &userDataUpdated() override;
 
+    void saveSnapshot();
+    void restoreSnapshot();
+
 private:
     void update(std::unordered_map<QString, UserData> &&newUsers,
                 std::unique_lock<std::shared_mutex> usersLock);
@@ -68,6 +72,8 @@ private:
     std::shared_ptr<pajlada::Settings::SettingManager> sm;
     pajlada::Settings::Setting<std::unordered_map<QString, UserData>> setting;
     pajlada::Signals::NoArgSignal userDataUpdated_;
+
+    std::unique_ptr<rapidjson::Document> snapshot_;
 };
 
 }  // namespace chatterino
