@@ -18,7 +18,6 @@ find_package(Boost REQUIRED CONFIG OPTIONAL_COMPONENTS json charconv)
 # Find OpenSSL on the system
 find_package(OpenSSL REQUIRED)
 
-message(STATUS "${CMAKE_MODULE_PATH}")
 find_package(BoostCertify REQUIRED)
 
 option(BUILD_WITH_QT6 "Build with Qt6" On)
