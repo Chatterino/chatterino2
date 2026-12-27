@@ -408,7 +408,16 @@ inline const std::map<HotkeyCategory, ActionDefinitionMap> actionNames{
               .argumentsPromptHover = "Should the tabs be enabled, disabled, "
                                       "toggled, or live-only.",
           }},
-     }},
+         {"setWindowAlwaysOnTop",
+          ActionDefinition{
+              .displayName = "Set window always on top",
+              .argumentDescription = "[on, off, toggle. default: toggle]",
+              .minCountArguments = 0,
+              .maxCountArguments = 1,
+              .possibleArguments = HOTKEY_ARG_ON_OFF_TOGGLE,
+              .argumentsPrompt = "New value:",
+              .argumentsPromptHover =
+                  "Should active window be 'always on top'?"}}}},
 };
 
 }  // namespace chatterino

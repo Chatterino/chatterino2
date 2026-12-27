@@ -745,6 +745,33 @@ void Window::addShortcuts()
 
              return "";
          }},
+        {"setWindowAlwaysOnTop",
+         [this](const std::vector<QString> &args) -> QString {
+             auto arg = args.empty() ? "toggle" : args.front();
+
+             if (arg == "off")
+             {
+                 this->setTopMost(false);
+             }
+             else if (arg == "on")
+             {
+                 this->setTopMost(true);
+             }
+             else if (arg == "toggle")
+             {
+                 this->setTopMost(!this->isTopMost());
+             }
+             else
+             {
+                 qCWarning(chatterinoHotkeys)
+                     << "Invalid argument for setWindowAlwaysOnTop: " << arg;
+                 return QString(
+                            "Invalid argument for setWindowAlwaysOnTop hotkey: "
+                            "%1. Use \"on\", \"off\" or \"toggle\".")
+                     .arg(arg);
+             }
+             return "";
+         }},
     };
 
     this->addDebugStuff(actions);
