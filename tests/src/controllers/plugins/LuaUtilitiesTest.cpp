@@ -253,9 +253,10 @@ TEST(LuaUtilitiesFunctionRef, gcReleased)
     std::optional state1 = plugin1->state();
 
     state1->safe_script(R"(
+        -- Table with weak values.
         weak_refs = setmetatable({}, { __mode = "v" })
         function make_fn(key)
-            local up = {}
+            local up = {} -- upvalue to be captured by the function
             local fn = function()
                 return up ~= nil
             end
@@ -283,7 +284,7 @@ TEST(LuaUtilitiesFunctionRef, gcReleased)
     }
     ASSERT_FALSE(hasRef("dtor"));
 
-    // reset() releases reference.
+    // Same for reset().
     {
         auto fn = makeFn("reset");
         ASSERT_TRUE(hasRef("reset"));
@@ -292,7 +293,7 @@ TEST(LuaUtilitiesFunctionRef, gcReleased)
         ASSERT_FALSE(hasRef("reset"));
     }
 
-    // Assigning a default-constructed ref onto a live ref releases the old ref.
+    // Same for assigning an empty reference.
     {
         auto fn = makeFn("assign_default");
         ASSERT_TRUE(hasRef("assign_default"));
@@ -301,8 +302,7 @@ TEST(LuaUtilitiesFunctionRef, gcReleased)
         ASSERT_FALSE(hasRef("assign_default"));
     }
 
-    // Assigning an expired ref from another plugin onto a live ref releases
-    // the live ref, and assigning a live ref onto an expired ref works.
+    // Assigning references from different plugins (changing the inner weak ref).
     {
         auto *plugin2 = app.loadPlugin("plugin2");
         auto weak2 = plugin2->weakRef();
@@ -702,6 +702,7 @@ TEST(LuaUtilitiesMethodRef, gcReleased)
     std::optional state1 = plugin1->state();
 
     state1->safe_script(R"(
+        -- Table with weak values.
         weak_refs = setmetatable({}, { __mode = "v" })
         function make_obj(prefix)
             local obj = {}
@@ -735,17 +736,20 @@ TEST(LuaUtilitiesMethodRef, gcReleased)
         return (*state1)["has_ref"](key);
     };
 
-    // Constructing with an invalid function must not leak `self`.
+    // The `self` object should not be held onto when constructing an empty ref.
     {
         sol::table obj = (*state1)["make_obj"]("invalid_fn");
         LuaMethodRef ref(weak1, sol::main_protected_function{}, obj);
         ASSERT_FALSE(ref.isAlive());
+        // From the sol::table.
+        ASSERT_TRUE(hasRef("invalid_fn_self"));
+        ASSERT_TRUE(hasRef("invalid_fn_fn"));
         obj.reset();
         ASSERT_FALSE(hasRef("invalid_fn_self"));
         ASSERT_FALSE(hasRef("invalid_fn_fn"));
     }
 
-    // Constructing with an invalid `self` must not leak `pfn`.
+    // Vice-versa: When `self` is empty, we shouldn't hold onto the function.
     {
         LuaMethodRef ref(weak1, (*state1)["make_fn"]("invalid_self_fn"),
                          sol::main_reference{});
@@ -753,7 +757,7 @@ TEST(LuaUtilitiesMethodRef, gcReleased)
         ASSERT_FALSE(hasRef("invalid_self_fn"));
     }
 
-    // Destructor releases both `self` and `fn`.
+    // Destructor should release both.
     {
         auto ref = makeMethod("dtor");
         ASSERT_TRUE(ref.isAlive());
@@ -763,7 +767,7 @@ TEST(LuaUtilitiesMethodRef, gcReleased)
     ASSERT_FALSE(hasRef("dtor_self"));
     ASSERT_FALSE(hasRef("dtor_fn"));
 
-    // reset() releases both `self` and `fn`.
+    // Same for reset().
     {
         auto ref = makeMethod("reset");
         ASSERT_TRUE(hasRef("reset_self"));
@@ -774,7 +778,7 @@ TEST(LuaUtilitiesMethodRef, gcReleased)
         ASSERT_FALSE(hasRef("reset_fn"));
     }
 
-    // Assigning a default-constructed ref onto a live ref releases old refs.
+    // Same for assigning an empty reference.
     {
         auto ref = makeMethod("assign_default");
         ASSERT_TRUE(hasRef("assign_default_self"));
@@ -785,8 +789,7 @@ TEST(LuaUtilitiesMethodRef, gcReleased)
         ASSERT_FALSE(hasRef("assign_default_fn"));
     }
 
-    // Assigning an expired ref from another plugin onto a live ref releases
-    // the live refs, and assigning a live ref onto an expired ref works.
+    // Assigning references from different plugins (changing the inner weak ref).
     {
         auto *plugin2 = app.loadPlugin("plugin2");
         auto weak2 = plugin2->weakRef();
