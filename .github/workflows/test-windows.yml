@@ -166,3 +166,28 @@ jobs:
         with:
           key: ${{ steps.conan-cache.outputs.cache-primary-key }}
           path: ~/.conan2/
+
+  # Delete superseded timestamped sccache entries on master
+  # after test-windows saves the newest cache.
+  prune-caches:
+    needs: [test-windows]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    permissions:
+      actions: write
+
+    steps:
+      - name: Prune superseded master caches
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh cache list \
+            --ref refs/heads/master \
+            --key "sccache-sccache-test-" \
+            --sort created_at \
+            --order desc \
+            --limit 100 \
+            --json id \
+            --jq '.[1:][].id' \
+            | xargs -r -n1 gh cache delete
