@@ -19,9 +19,7 @@ find_package(Boost REQUIRED CONFIG OPTIONAL_COMPONENTS json charconv)
 find_package(OpenSSL REQUIRED)
 
 message(STATUS "${CMAKE_MODULE_PATH}")
-if (NOT TARGET BoostCertify)
-    find_package(BoostCertify REQUIRED)
-endif()
+find_package(BoostCertify REQUIRED)
 
 option(BUILD_WITH_QT6 "Build with Qt6" On)
 option(FORCE_JSON_GENERATION "Make sure JSON implementations are generated at build time" Off)

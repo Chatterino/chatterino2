@@ -1,3 +1,8 @@
+if (TARGET BoostCertify)
+    # BoostCertify target already created
+    return ()
+endif ()
+
 include(FindPackageHandleStandardArgs)
 
 find_path(BoostCertify_INCLUDE_DIR boost/certify/https_verification.hpp HINTS ${CMAKE_CURRENT_LIST_DIR}/../lib/certify/include)
