@@ -57,11 +57,20 @@ QVariant AccountNicknamesModel::headerData(int section,
 
 QVariant AccountNicknamesModel::data(const QModelIndex &index, int role) const
 {
-    if (!index.isValid() || (role != Qt::DisplayRole && role != Qt::EditRole))
+    if (!index.isValid())
     {
         return {};
     }
     const auto &account = this->accounts_[static_cast<size_t>(index.row())];
+    if (role == USERNAME_PLACEHOLDER_ROLE && index.column() == 0 &&
+        account.username.isEmpty())
+    {
+        return account.loading ? "(loading...)" : "(not available)";
+    }
+    if (role != Qt::DisplayRole && role != Qt::EditRole)
+    {
+        return {};
+    }
     switch (index.column())
     {
         case 0:
@@ -133,6 +142,7 @@ void AccountNicknamesModel::fetchUsernames(IHelix *helix)
     for (auto &account : this->accounts_)
     {
         account.username.clear();
+        account.loading = helix != nullptr;
         ids.append(account.id);
     }
     if (ids.isEmpty())
@@ -149,19 +159,23 @@ void AccountNicknamesModel::fetchUsernames(IHelix *helix)
     constexpr qsizetype batchSize = 100;
     for (qsizetype i = 0; i < ids.size(); i += batchSize)
     {
-        helix->fetchUsers(
-            ids.mid(i, batchSize), {},
-            [this, token](const auto &users) {
-                if (token.isCancelled())
-                {
-                    return;
-                }
-                for (const auto &user : users)
-                {
-                    this->setUsername(user.id, user.login);
-                }
-            },
-            [] {});
+        const auto batch = ids.mid(i, batchSize);
+        const auto finish = [this, token,
+                             batch](const std::vector<HelixUser> &users) {
+            if (token.isCancelled())
+            {
+                return;
+            }
+            for (const auto &id : batch)
+            {
+                const auto user = std::ranges::find(users, id, &HelixUser::id);
+                this->setUsername(
+                    id, user == users.end() ? QString{} : user->login);
+            }
+        };
+        helix->fetchUsers(batch, {}, finish, [finish] {
+            finish({});
+        });
     }
 }
 
@@ -169,11 +183,13 @@ void AccountNicknamesModel::setUsername(const QString &userID,
                                         const QString &username)
 {
     const auto it = std::ranges::find(this->accounts_, userID, &Account::id);
-    if (it == this->accounts_.end() || it->username == username)
+    if (it == this->accounts_.end() ||
+        (!it->loading && it->username == username))
     {
         return;
     }
 
+    it->loading = false;
     it->username = username;
     const auto index =
         this->index(static_cast<int>(it - this->accounts_.begin()), 0);

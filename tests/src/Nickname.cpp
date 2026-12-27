@@ -134,11 +134,49 @@ TEST(Nickname, UsernameUpdatePreservesActiveEditor)
 
     // The new username is displayed in the row.
     EXPECT_EQ(model.data(model.index(row, 0), Qt::DisplayRole), "pajlada");
+    EXPECT_FALSE(model.index(row, 0)
+                     .data(AccountNicknamesModel::USERNAME_PLACEHOLDER_ROLE)
+                     .isValid());
 
     // Reopening settings while logged out clears the previous username
     model.fetchUsernames(nullptr);
-    EXPECT_TRUE(model.index(row, 0).data().toString().isEmpty());
+    EXPECT_EQ(model.index(row, 0).data(
+                  AccountNicknamesModel::USERNAME_PLACEHOLDER_ROLE),
+              "(not available)");
     EXPECT_EQ(model.index(row, 1).data(), "11148817");
+}
+
+TEST(Nickname, UsernameLookup)
+{
+    mock::BaseApplication app;
+    mock::UserDataController userData;
+    userData.setUserNickname("11148817", "Pie Ladder");
+    AccountNicknamesModel model{&userData};
+    mock::Helix helix;
+    ResultCallback<std::vector<HelixUser>> onSuccess;
+    HelixFailureCallback onFailure;
+    EXPECT_CALL(helix,
+                fetchUsers(testing::_, testing::_, testing::_, testing::_))
+        .WillOnce(testing::SaveArg<2>(&onSuccess))
+        .WillOnce(testing::SaveArg<3>(&onFailure));
+
+    const auto username = model.index(0, 0);
+    constexpr auto placeholder =
+        AccountNicknamesModel::USERNAME_PLACEHOLDER_ROLE;
+    model.fetchUsernames(&helix);
+    EXPECT_EQ(username.data(placeholder), "(loading...)");
+    EXPECT_TRUE(username.data().toString().isEmpty());
+
+    // Twitch can omit a user even if the request succeeds
+    ASSERT_TRUE(onSuccess);
+    onSuccess({});
+    EXPECT_EQ(username.data(placeholder), "(not available)");
+
+    model.fetchUsernames(&helix);
+    ASSERT_TRUE(onFailure);
+    onFailure();
+    EXPECT_EQ(username.data(placeholder), "(not available)");
+    EXPECT_TRUE(username.data().toString().isEmpty());
 }
 
 TEST(Nickname, AccountRowsUseUserData)

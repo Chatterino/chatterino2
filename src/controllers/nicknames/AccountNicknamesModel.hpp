@@ -20,6 +20,8 @@ class IUserDataController;
 class AccountNicknamesModel : public QAbstractTableModel
 {
 public:
+    static constexpr int USERNAME_PLACEHOLDER_ROLE = Qt::UserRole + 1;
+
     explicit AccountNicknamesModel(
         IUserDataController *userData,
         std::function<void(const QString &)> beforeChange = {});
@@ -46,6 +48,7 @@ private:
         QString id;
         QString username;
         QString nickname;
+        bool loading = false;
     };
 
     IUserDataController *userData_;

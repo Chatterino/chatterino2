@@ -48,6 +48,12 @@ protected:
                          const QModelIndex &index) const override
     {
         QStyledItemDelegate::initStyleOption(option, index);
+        if (option->text.isEmpty())
+        {
+            option->text =
+                index.data(AccountNicknamesModel::USERNAME_PLACEHOLDER_ROLE)
+                    .toString();
+        }
         if (this->overlaps.contains(index.row()))
         {
             option->palette.setBrush(QPalette::Text,
