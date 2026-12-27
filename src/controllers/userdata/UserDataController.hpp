@@ -34,10 +34,8 @@ public:
     virtual void setUserColor(const QString &userID,
                               const QString &colorString) = 0;
     virtual void setUserNotes(const QString &userID, const QString &notes) = 0;
-    virtual void setUserNickname(const QString &userID, const QString &username,
+    virtual void setUserNickname(const QString &userID,
                                  const QString &nickname) = 0;
-    virtual void updateLastSeenUsername(const QString &userID,
-                                        const QString &username) = 0;
 
     virtual pajlada::Signals::NoArgSignal &userDataUpdated() = 0;
 };
@@ -58,10 +56,8 @@ public:
 
     // Update or insert extra data for the notes about a user
     void setUserNotes(const QString &userID, const QString &notes) override;
-    void setUserNickname(const QString &userID, const QString &username,
+    void setUserNickname(const QString &userID,
                          const QString &nickname) override;
-    void updateLastSeenUsername(const QString &userID,
-                                const QString &username) override;
 
     pajlada::Signals::NoArgSignal &userDataUpdated() override;
 

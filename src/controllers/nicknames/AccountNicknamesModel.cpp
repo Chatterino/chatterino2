@@ -5,6 +5,7 @@
 #include "controllers/nicknames/AccountNicknamesModel.hpp"
 
 #include "controllers/userdata/UserDataController.hpp"
+#include "providers/twitch/api/Helix.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -116,13 +117,72 @@ void AccountNicknamesModel::setAccountNickname(const QString &userID,
     {
         this->beforeChange_(userID);
     }
-    this->userData_->setUserNickname(userID, username, nickname);
+    this->userData_->setUserNickname(userID, nickname);
+    if (!username.isEmpty())
+    {
+        this->setUsername(userID, username);
+    }
+}
+
+void AccountNicknamesModel::fetchUsernames(IHelix *helix)
+{
+    CancellationToken token(false);
+    this->lookup_ = token;
+    QStringList ids;
+    ids.reserve(this->rowCount());
+    for (auto &account : this->accounts_)
+    {
+        account.username.clear();
+        ids.append(account.id);
+    }
+    if (ids.isEmpty())
+    {
+        return;
+    }
+    Q_EMIT this->dataChanged(this->index(0, 0),
+                             this->index(this->rowCount() - 1, 0));
+    if (helix == nullptr)
+    {
+        return;
+    }
+
+    constexpr qsizetype batchSize = 100;
+    for (qsizetype i = 0; i < ids.size(); i += batchSize)
+    {
+        helix->fetchUsers(
+            ids.mid(i, batchSize), {},
+            [this, token](const auto &users) {
+                if (token.isCancelled())
+                {
+                    return;
+                }
+                for (const auto &user : users)
+                {
+                    this->setUsername(user.id, user.login);
+                }
+            },
+            [] {});
+    }
+}
+
+void AccountNicknamesModel::setUsername(const QString &userID,
+                                        const QString &username)
+{
+    const auto it = std::ranges::find(this->accounts_, userID, &Account::id);
+    if (it == this->accounts_.end() || it->username == username)
+    {
+        return;
+    }
+
+    it->username = username;
+    const auto index =
+        this->index(static_cast<int>(it - this->accounts_.begin()), 0);
+    Q_EMIT this->dataChanged(index, index);
 }
 
 void AccountNicknamesModel::refresh()
 {
     auto users = this->userData_->getUsers();
-    // Updating the username shouldn't interrupt an edit in the nickname column
     for (int row = this->rowCount() - 1; row >= 0; --row)
     {
         auto &account = this->accounts_[static_cast<size_t>(row)];
@@ -135,17 +195,12 @@ void AccountNicknamesModel::refresh()
             continue;
         }
 
-        const auto update = [this, row](int column, QString &field,
-                                        const QString &value) {
-            if (field != value)
-            {
-                field = value;
-                const auto index = this->index(row, column);
-                Q_EMIT this->dataChanged(index, index);
-            }
-        };
-        update(0, account.username, it->second.lastSeenUsername);
-        update(2, account.nickname, it->second.nickname);
+        if (account.nickname != it->second.nickname)
+        {
+            account.nickname = it->second.nickname;
+            const auto index = this->index(row, 2);
+            Q_EMIT this->dataChanged(index, index);
+        }
         users.erase(it);
     }
 
@@ -154,14 +209,14 @@ void AccountNicknamesModel::refresh()
     {
         if (!user.nickname.isEmpty())
         {
-            added.push_back({id, user.lastSeenUsername, user.nickname});
+            added.push_back({id, {}, user.nickname});
         }
     }
     if (added.empty())
     {
         return;
     }
-    std::ranges::sort(added, {}, &Account::username);
+    std::ranges::sort(added, {}, &Account::id);
     this->beginInsertRows(
         {}, this->rowCount(),
         this->rowCount() + static_cast<int>(added.size()) - 1);

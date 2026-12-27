@@ -750,11 +750,7 @@ TEST(IrcMessageHandler, NicknamesByUserID)
 {
     MockApplication app{QString::fromUtf8(SETTINGS_DEFAULT)};
     auto channel = std::make_shared<TwitchChannel>("pajlada");
-    app.userData.setUserNickname("11148817", "pajlada_old", "Pie Ladder");
-    int userDataUpdates = 0;
-    std::ignore = app.userData.userDataUpdated().connect([&userDataUpdates] {
-        ++userDataUpdates;
-    });
+    app.userData.setUserNickname("11148817", "Pie Ladder");
 
     std::unique_ptr<Communi::IrcMessage> ircMessage{
         Communi::IrcMessage::fromData(
@@ -796,12 +792,4 @@ TEST(IrcMessageHandler, NicknamesByUserID)
     // Clicking the nickname opens the account's usercard.
     EXPECT_EQ(username->getLink().type, Link::UserInfo);
     EXPECT_EQ(username->getLink().value, "PAJLADA");
-
-    // The stored username is updated.
-    const auto userData = app.userData.getUser("11148817");
-    ASSERT_TRUE(userData);
-    EXPECT_EQ(userData.value_or(UserData{}).lastSeenUsername, "pajlada");
-
-    // The update is emitted once.
-    EXPECT_EQ(userDataUpdates, 1);
 }

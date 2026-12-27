@@ -4,6 +4,8 @@
 
 #pragma once
 
+#include "util/CancellationToken.hpp"
+
 #include <pajlada/signals/signalholder.hpp>
 #include <QAbstractTableModel>
 
@@ -12,6 +14,7 @@
 
 namespace chatterino {
 
+class IHelix;
 class IUserDataController;
 
 class AccountNicknamesModel : public QAbstractTableModel
@@ -31,11 +34,13 @@ public:
                  int role) override;
     bool removeRows(int row, int count,
                     const QModelIndex &parent = {}) override;
+    void fetchUsernames(IHelix *helix);
     void setAccountNickname(const QString &userID, const QString &username,
                             const QString &nickname);
 
 private:
     void refresh();
+    void setUsername(const QString &userID, const QString &username);
 
     struct Account {
         QString id;
@@ -46,6 +51,7 @@ private:
     IUserDataController *userData_;
     std::function<void(const QString &)> beforeChange_;
     std::vector<Account> accounts_;
+    ScopedCancellationToken lookup_;
     pajlada::Signals::SignalHolder connections_;
 };
 

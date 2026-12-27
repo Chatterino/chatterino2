@@ -210,7 +210,6 @@ namespace chatterino {
 
 NicknamesPage::NicknamesPage()
 {
-    this->snapshotNicknames();
     this->managedConnections_.managedConnect(
         getSettings()->nicknames.itemInserted, [this](const auto &) {
             this->legacyNicknamesChanged_ = true;
@@ -262,23 +261,25 @@ NicknamesPage::NicknamesPage()
                          checkDuplicates);
     }
     checkDuplicates();
+    this->onShow();
 }
 
 void NicknamesPage::addAccountsTab()
 {
     auto accounts =
         LayoutCreator{this->tabs_}.appendTab(new QVBoxLayout, "By user ID");
-    auto *model = new AccountNicknamesModel(
+    this->accountModel_ = new AccountNicknamesModel(
         getApp()->getUserData(), [this](const QString &id) {
             this->rememberAccountNickname(id);
         });
     this->accounts_ =
-        accounts.emplace<EditableModelView>(model, false).getElement();
+        accounts.emplace<EditableModelView>(this->accountModel_, false)
+            .getElement();
     auto *table = this->accounts_->getTableView();
     table->setDragDropMode(QAbstractItemView::NoDragDrop);
     table->horizontalHeader()->setSectionResizeMode(QHeaderView::Stretch);
-    std::ignore = this->accounts_->addButtonPressed.connect([this, model] {
-        auto *dialog = new AddAccountNicknameDialog(this, model);
+    std::ignore = this->accounts_->addButtonPressed.connect([this] {
+        auto *dialog = new AddAccountNicknameDialog(this, this->accountModel_);
         dialog->setWindowModality(Qt::WindowModal);
         dialog->setAttribute(Qt::WA_DeleteOnClose);
         dialog->open();
@@ -326,6 +327,8 @@ bool NicknamesPage::filterElements(const QString &query)
 void NicknamesPage::onShow()
 {
     this->snapshotNicknames();
+    this->accountModel_->fetchUsernames(
+        getApp()->getAccounts()->twitch.isLoggedIn() ? getHelix() : nullptr);
 }
 
 void NicknamesPage::onSettingsDialogAccepted()
@@ -339,12 +342,7 @@ void NicknamesPage::onSettingsDialogRejected()
     for (const auto &[id, original] :
          std::as_const(this->originalAccountNicknames_).asKeyValueRange())
     {
-        // Keep any username changes received while settings were open
-        const auto current = userData->getUser(id);
-        const auto username = current && !current->lastSeenUsername.isEmpty()
-                                  ? current->lastSeenUsername
-                                  : original.username;
-        userData->setUserNickname(id, username, original.nickname);
+        userData->setUserNickname(id, original);
     }
     this->originalAccountNicknames_.clear();
     this->restoreLegacyNicknames();
@@ -356,11 +354,7 @@ void NicknamesPage::rememberAccountNickname(const QString &userID)
     {
         const auto user =
             getApp()->getUserData()->getUser(userID).value_or(UserData{});
-        this->originalAccountNicknames_.insert(
-            userID, AccountNickname{
-                        .username = user.lastSeenUsername,
-                        .nickname = user.nickname,
-                    });
+        this->originalAccountNicknames_.insert(userID, user.nickname);
     }
 }
 

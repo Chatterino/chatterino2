@@ -219,10 +219,8 @@ QString stylizeUsername(const QString &username, const Message &message)
         break;
     }
 
-    auto *userData = getApp()->getUserData();
-    userData->updateLastSeenUsername(message.userID, message.loginName);
     if (auto nicknameText = getSettings()->matchNickname(
-            usernameText, message.userID, userData))
+            usernameText, message.userID, getApp()->getUserData()))
     {
         usernameText = *nicknameText;
     }

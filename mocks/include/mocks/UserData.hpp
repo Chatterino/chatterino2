@@ -42,7 +42,7 @@ public:
         this->userDataUpdated_.invoke();
     }
 
-    void setUserNickname(const QString &userID, const QString &username,
+    void setUserNickname(const QString &userID,
                          const QString &nickname) override
     {
         const auto trimmedNickname = nickname.trimmed();
@@ -51,46 +51,18 @@ public:
         {
             return;
         }
-        if (current != this->userMap.end())
+        if (current != this->userMap.end() &&
+            current->second.nickname == trimmedNickname)
         {
-            const bool nicknameUnchanged =
-                current->second.nickname == trimmedNickname;
-            const bool usernameNeedsUpdate =
-                !trimmedNickname.isEmpty() && !username.isEmpty() &&
-                current->second.lastSeenUsername != username;
-            if (nicknameUnchanged && !usernameNeedsUpdate)
-            {
-                return;
-            }
+            return;
         }
 
         auto &user = this->userMap[userID];
         user.nickname = trimmedNickname;
-        if (trimmedNickname.isEmpty())
-        {
-            user.lastSeenUsername.clear();
-        }
-        else if (!username.isEmpty())
-        {
-            user.lastSeenUsername = username;
-        }
         if (user.isEmpty())
         {
             this->userMap.erase(userID);
         }
-        this->userDataUpdated_.invoke();
-    }
-
-    void updateLastSeenUsername(const QString &userID,
-                                const QString &username) override
-    {
-        auto it = this->userMap.find(userID);
-        if (it == this->userMap.end() || it->second.nickname.isEmpty() ||
-            it->second.lastSeenUsername == username)
-        {
-            return;
-        }
-        it->second.lastSeenUsername = username;
         this->userDataUpdated_.invoke();
     }
 

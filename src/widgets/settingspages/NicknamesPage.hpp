@@ -15,6 +15,7 @@ class QTabWidget;
 
 namespace chatterino {
 
+class AccountNicknamesModel;
 class EditableModelView;
 
 class NicknamesPage : public SettingsPage
@@ -27,11 +28,6 @@ public:
     void onSettingsDialogRejected() override;
 
 private:
-    struct AccountNickname {
-        QString username;
-        QString nickname;
-    };
-
     void addAccountsTab();
     void addRulesTab();
     void rememberAccountNickname(const QString &userID);
@@ -39,9 +35,10 @@ private:
     void restoreLegacyNicknames();
 
     QTabWidget *tabs_;
+    AccountNicknamesModel *accountModel_;
     EditableModelView *accounts_;
     EditableModelView *rules_;
-    QMap<QString, AccountNickname> originalAccountNicknames_;
+    QMap<QString, QString> originalAccountNicknames_;
     std::vector<Nickname> originalLegacyNicknames_;
     bool legacyNicknamesChanged_{};
 };

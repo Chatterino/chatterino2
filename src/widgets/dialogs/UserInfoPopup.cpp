@@ -815,10 +815,9 @@ void UserInfoPopup::installEvents()
         // Keep the usercard open while the editor has focus.
         const bool wasPinned = this->ensurePinned();
         QObject::connect(dialog, &QInputDialog::textValueSelected, dialog,
-                         [userID = this->userId_,
-                          username = this->userName_](const QString &nickname) {
-                             getApp()->getUserData()->setUserNickname(
-                                 userID, username, nickname);
+                         [userID = this->userId_](const QString &nickname) {
+                             getApp()->getUserData()->setUserNickname(userID,
+                                                                      nickname);
                          });
         QObject::connect(dialog, &QDialog::finished, this, [this, wasPinned] {
             if (wasPinned)

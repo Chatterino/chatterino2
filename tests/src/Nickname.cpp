@@ -4,8 +4,10 @@
 
 #include "controllers/nicknames/Nickname.hpp"
 
+#include "controllers/accounts/AccountController.hpp"
 #include "controllers/nicknames/AccountNicknamesModel.hpp"
 #include "mocks/BaseApplication.hpp"
+#include "mocks/Helix.hpp"
 #include "mocks/UserData.hpp"
 #include "Test.hpp"
 #include "widgets/settingspages/NicknamesPage.hpp"
@@ -28,6 +30,12 @@ public:
         return &this->userData;
     }
 
+    AccountController *getAccounts() override
+    {
+        return &this->accounts;
+    }
+
+    AccountController accounts;
     mock::UserDataController userData;
 };
 
@@ -37,7 +45,6 @@ TEST(Nickname, UserNicknameSerialization)
 {
     UserData user{
         .nickname = "Pie Ladder",
-        .lastSeenUsername = "pajlada",
     };
 
     rapidjson::Document document;
@@ -48,7 +55,7 @@ TEST(Nickname, UserNicknameSerialization)
     const auto restored = pajlada::Deserialize<UserData>::get(json, &error);
     EXPECT_FALSE(error);
     EXPECT_EQ(restored.nickname, "Pie Ladder");
-    EXPECT_EQ(restored.lastSeenUsername, "pajlada");
+    EXPECT_FALSE(json.HasMember("username"));
 }
 
 TEST(Nickname, RegexCanRemoveText)
@@ -63,7 +70,7 @@ TEST(Nickname, LegacyRulesOverrideAccountNickname)
     mock::BaseApplication app;
     mock::UserDataController userData;
     app.settings.nicknames.append(Nickname{"^pajlada.*$", "paja", true, false});
-    userData.setUserNickname("11148817", "pajlada", "Pie Ladder");
+    userData.setUserNickname("11148817", "Pie Ladder");
     EXPECT_EQ(userData.getUser("11148817").value_or(UserData{}).nickname,
               "Pie Ladder");
 
@@ -84,7 +91,7 @@ TEST(Nickname, LegacyRulesOverrideAccountNickname)
               "paja");
 
     // Removing the account nickname does not affect the regex entry.
-    userData.setUserNickname("11148817", "pajlada2", "");
+    userData.setUserNickname("11148817", "");
     EXPECT_FALSE(userData.getUser("11148817"));
     EXPECT_EQ(app.settings.matchNickname("pajlada2", "11148817", &userData),
               "paja");
@@ -94,13 +101,21 @@ TEST(Nickname, UsernameUpdatePreservesActiveEditor)
 {
     mock::BaseApplication app;
     mock::UserDataController userData;
-    userData.setUserNickname("11148817", "pajlada_old", "Pie Ladder");
+    userData.setUserNickname("11148817", "Pie Ladder");
     AccountNicknamesModel model{&userData};
     QTableView view;
     view.setModel(&model);
     view.show();
 
-    // Start editing the nickname before the last seen username is updated.
+    mock::Helix helix;
+    ResultCallback<std::vector<HelixUser>> onSuccess;
+    EXPECT_CALL(helix, fetchUsers(QStringList{"11148817"}, QStringList{},
+                                  testing::_, testing::_))
+        .WillOnce(testing::SaveArg<2>(&onSuccess));
+    model.fetchUsernames(&helix);
+    ASSERT_TRUE(onSuccess);
+
+    // Start editing the nickname before the username is fetched
     const auto row = model.rowCount({}) - 1;
     const auto nicknameIndex = model.index(row, 2);
     view.edit(nicknameIndex);
@@ -109,7 +124,8 @@ TEST(Nickname, UsernameUpdatePreservesActiveEditor)
     ASSERT_FALSE(editor.isNull());
     editor->setText("unfinished nickname");
 
-    userData.updateLastSeenUsername("11148817", "pajlada");
+    onSuccess(
+        {HelixUser(QJsonObject{{"id", "11148817"}, {"login", "pajlada"}})});
     QApplication::processEvents();
 
     // The unfinished nickname remains in the editor.
@@ -118,13 +134,18 @@ TEST(Nickname, UsernameUpdatePreservesActiveEditor)
 
     // The new username is displayed in the row.
     EXPECT_EQ(model.data(model.index(row, 0), Qt::DisplayRole), "pajlada");
+
+    // Reopening settings while logged out clears the previous username
+    model.fetchUsernames(nullptr);
+    EXPECT_TRUE(model.index(row, 0).data().toString().isEmpty());
+    EXPECT_EQ(model.index(row, 1).data(), "11148817");
 }
 
 TEST(Nickname, AccountRowsUseUserData)
 {
     mock::BaseApplication app;
     mock::UserDataController userData;
-    userData.setUserNickname("11148817", "pajlada", "Pie Ladder");
+    userData.setUserNickname("11148817", "Pie Ladder");
     AccountNicknamesModel model{&userData};
     QTableView view;
     view.setModel(&model);
@@ -159,7 +180,7 @@ TEST(Nickname, CancelRestoresAccountNickname)
 {
     NicknameApplication app;
     const auto legacyEntries = app.settings.nicknames.raw().size();
-    app.userData.setUserNickname("11148817", "pajlada", "Pie Ladder");
+    app.userData.setUserNickname("11148817", "Pie Ladder");
     app.userData.setUserNotes("11148817", "old note");
     NicknamesPage page;
     auto *tabs = page.findChild<QTabWidget *>();
@@ -223,30 +244,10 @@ TEST(Nickname, CancelRestoresLegacyNickname)
               "Pie Ladder");
 }
 
-TEST(Nickname, CancelKeepsUpdatedUsername)
-{
-    NicknameApplication app;
-    app.userData.setUserNickname("11148817", "pajlada_old", "Pie Ladder");
-    NicknamesPage page;
-    auto *tabs = page.findChild<QTabWidget *>();
-    ASSERT_NE(tabs, nullptr);
-    auto *table = tabs->widget(0)->findChild<QTableView *>();
-    ASSERT_NE(table, nullptr);
-    auto *model = table->model();
-    ASSERT_TRUE(model->setData(model->index(0, 2), "paja"));
-    app.userData.updateLastSeenUsername("11148817", "pajlada");
-
-    // Cancelling restores the nickname but keeps the updated username
-    page.onSettingsDialogRejected();
-    const auto user = app.userData.getUser("11148817").value_or(UserData{});
-    EXPECT_EQ(user.nickname, "Pie Ladder");
-    EXPECT_EQ(user.lastSeenUsername, "pajlada");
-}
-
 TEST(Nickname, SeparateAccountAndUsernameRules)
 {
     NicknameApplication app;
-    app.userData.setUserNickname("11148817", "pajlada", "Pie Ladder");
+    app.userData.setUserNickname("11148817", "Pie Ladder");
     app.settings.nicknames.append(Nickname{"forsen", "seb", false, false});
     NicknamesPage page;
     auto *tabs = page.findChild<QTabWidget *>();

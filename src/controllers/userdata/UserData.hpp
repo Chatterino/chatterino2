@@ -23,7 +23,6 @@ struct UserData {
     std::optional<QColor> color{std::nullopt};
     QString notes;
     QString nickname;
-    QString lastSeenUsername;
 
     bool isEmpty() const
     {
@@ -57,7 +56,6 @@ struct Serialize<chatterino::UserData> {
         if (!value.nickname.isEmpty())
         {
             chatterino::rj::set(obj, "nickname", value.nickname, a);
-            chatterino::rj::set(obj, "username", value.lastSeenUsername, a);
         }
         return obj;
     }
@@ -93,7 +91,6 @@ struct Deserialize<chatterino::UserData> {
         }
 
         chatterino::rj::getSafe(value, "nickname", user.nickname);
-        chatterino::rj::getSafe(value, "username", user.lastSeenUsername);
 
         return user;
     }
