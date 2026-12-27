@@ -44,6 +44,8 @@ public:
     Plugin *loadPlugin(const QString &id,
                        std::vector<PluginPermission> permissions = {});
 
+    void loadPlugins();
+
     bool removePlugin(const QString &id);
 
 private:

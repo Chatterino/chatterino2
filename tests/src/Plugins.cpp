@@ -14,6 +14,7 @@
 #    include "controllers/plugins/Plugin.hpp"
 #    include "controllers/plugins/PluginController.hpp"
 #    include "controllers/plugins/PluginPermission.hpp"
+#    include "controllers/plugins/PluginRepository.hpp"
 #    include "controllers/plugins/PluginTestApp.hpp"
 #    include "controllers/plugins/SolTypes.hpp"  // IWYU pragma: keep
 #    include "lib/Snapshot.hpp"
@@ -1892,7 +1893,7 @@ protected:
         this->remoteDir = std::make_unique<QTemporaryDir>();
         this->initRemote();
         this->initExisting();
-        PluginControllerAccess::loadPlugins();
+        this->app->loadPlugins();
     }
 
     void TearDown() override
@@ -2002,7 +2003,7 @@ TEST_F(RemotePluginTest, install)
     ASSERT_EQ(second->meta.name, "Second plugin");  // Not "DO NOT USE THIS".
 
     // Even after reloading.
-    PluginControllerAccess::loadPlugins();
+    this->app->loadPlugins();
     second = getApp()->getPlugins()->getPluginByID("second-plugin");
     ASSERT_NE(second, nullptr);
     ASSERT_EQ(second->meta.name, "Second plugin");
