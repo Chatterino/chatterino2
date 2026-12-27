@@ -249,11 +249,33 @@ PluginMeta::PluginMeta(const QJsonObject &obj)
             this->files.emplace_back(str);
         }
     }
+
+    auto privateFields = obj["private"];
+    if (!privateFields.isUndefined())
+    {
+        if (!privateFields.isObject())
+        {
+            this->errors.emplace_back(
+                u"\"private\" is not an object (its type is %1)"_s.arg(
+                    qmagicenum::enumName(privateFields.type())));
+            return;
+        }
+        this->privateFields = privateFields.toObject();
+    }
 }
 // NOLINTEND(clazy-reserve-candidates)
 
 bool PluginMeta::isRelatedTo(const PluginMeta &other, QString *conflicts) const
 {
+    if (this->remoteBaseURL.isEmpty())
+    {
+        assert(false && "The base URL should always be set at this point");
+        if (conflicts)
+        {
+            *conflicts = u"Current base URL is empty"_s;
+        }
+        return false;
+    }
     if (other.remoteBaseURL != this->remoteBaseURL)
     {
         if (conflicts)

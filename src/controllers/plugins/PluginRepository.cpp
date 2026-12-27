@@ -10,6 +10,7 @@
 #    include "common/network/NetworkRequest.hpp"
 #    include "common/network/NetworkResult.hpp"
 #    include "controllers/plugins/PluginController.hpp"
+#    include "util/UrlHelpers.hpp"
 
 using namespace Qt::Literals;
 
@@ -112,28 +113,14 @@ void PluginRepository::load()
 
 QUrl PluginRepository::fileUrl(const QString &filename) const
 {
-    QUrl child(this->baseURL);
-    if (filename.startsWith('/'))
-    {
-        child.setPath(filename, QUrl::StrictMode);
-    }
-    else
-    {
-        QString path = child.path(QUrl::FullyEncoded);
-        if (!path.endsWith('/'))
-        {
-            path += '/';
-        }
-        path += filename;
-        child.setPath(path, QUrl::StrictMode);
-    }
-    return child;
+    return combineUrlWithPath(this->baseURL, filename);
 }
 
 ExpectedStr<void> PluginRepository::loadFromJson(const QJsonObject &root)
 {
+    // This should match with the JSON schema(s).
     static const QRegularExpression nameRegex(uR"(^[\w +\.\-_':&]+$)"_s);
-    static const QRegularExpression idRegex(uR"(^[A-Za-z][\w+\.\-_@~]+$)"_s);
+    static const QRegularExpression idRegex(uR"(^[A-Za-z][\w+\.\-_@~]*$)"_s);
 
     const auto meta = root["metadata"_L1].toObject();
     if (meta.isEmpty())
@@ -161,11 +148,18 @@ ExpectedStr<void> PluginRepository::loadFromJson(const QJsonObject &root)
         this->warnings += str;
     };
 
-    const auto plugins = root["plugins"_L1].toArray();
+    auto pluginsVal = root["plugins"_L1];
+    if (!pluginsVal.isArray())
+    {
+        return makeUnexpected(u"Missing or non-array 'plugins'"_s);
+    }
+
+    const auto plugins = pluginsVal.toArray();
     for (const auto jsonRef : plugins)
     {
         const auto pluginObj = jsonRef.toObject();
         auto pluginPtr = std::make_shared<RemotePlugin>(pluginObj);
+        pluginPtr->repository = this->weak_from_this();
         if (!idRegex.match(pluginPtr->id).hasMatch())
         {
             pushWarning("- ID '" % pluginPtr->id.toHtmlEscaped() %
@@ -174,7 +168,8 @@ ExpectedStr<void> PluginRepository::loadFromJson(const QJsonObject &root)
         }
         if (!pluginPtr->meta.isValid())
         {
-            QString warning = pluginPtr->id % u" contains invalid metadata: ";
+            QString warning = u"- " % pluginPtr->id.toHtmlEscaped() %
+                              u" contains invalid metadata: ";
             bool first = true;
             for (const auto &err : pluginPtr->meta.errors)
             {
@@ -191,14 +186,21 @@ ExpectedStr<void> PluginRepository::loadFromJson(const QJsonObject &root)
             pushWarning(warning);
             continue;
         }
-        pluginPtr->meta.remoteBaseURL =
-            this->baseURL.toEncoded(QUrl::FullyEncoded);
+        pluginPtr->meta.remoteBaseURL = this->baseURL.toEncoded(
+            QUrl::FullyEncoded | QUrl::StripTrailingSlash |
+            QUrl::NormalizePathSegments);
 
         if (pluginPtr->downloadPath.isEmpty())
         {
             pluginPtr->downloadPath = pluginPtr->id;
         }
         pluginPtr->downloadURL = this->fileUrl(pluginPtr->downloadPath);
+        if (!pluginPtr->downloadURL.isValid())
+        {
+            pushWarning("- " % pluginPtr->id.toHtmlEscaped() %
+                        " contains an invalid download URL");
+            continue;
+        }
 
         this->plugins.emplace_back(std::move(pluginPtr));
     }
@@ -238,7 +240,8 @@ QString PluginRepository::createSummary() const
         buf += u", version=";
         buf += plugin->meta.version.to_string();
 
-        auto *existing = getApp()->getPlugins()->getPluginByID(plugin->id);
+        const auto *existing =
+            getApp()->getPlugins()->getPluginByID(plugin->id);
         if (existing)
         {
             bool related = existing->meta.isRelatedTo(plugin->meta);

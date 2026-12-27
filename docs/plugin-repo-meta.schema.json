@@ -7,7 +7,7 @@
   "properties": {
     "metadata": {
       "type": "object",
-      "additionalItems": false,
+      "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string",
@@ -20,11 +20,11 @@
       "type": "array",
       "items": {
         "type": "object",
-        "additionalItems": false,
+        "additionalProperties": false,
         "properties": {
           "id": {
             "type": "string",
-            "pattern": "^[A-Za-z][\\w+\\.\\-_@~]+$"
+            "pattern": "^[A-Za-z][\\w+\\.\\-_@~]*$"
           },
           "download": {
             "type": "string",

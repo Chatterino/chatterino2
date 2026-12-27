@@ -36,10 +36,12 @@ struct RemotePlugin {
 
     /// Root URL for this plugin to append the filenames from the metadata to.
     ///
-    /// Not present in JSON. Computed afterward.
+    /// Not present in JSON. Computed afterward from the repository.
     QUrl downloadURL;
 
     std::weak_ptr<PluginRepository> repository;
+
+    QUrl fileUrl(const QString &filename) const;
 };
 
 using RemotePluginPtr = std::shared_ptr<const RemotePlugin>;

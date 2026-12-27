@@ -475,7 +475,7 @@ QString debugPlugin(const CommandContext &ctx)
             getApp()->getPlugins()->download({
                 .remotePlugin = plugin,
                 .onExistingOverwrite =
-                    [&] {
+                    [reply] {
                         reply("Plugin is already installed - overwriting it.");
                         return true;
                     },

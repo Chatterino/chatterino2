@@ -10,7 +10,9 @@
 #    include "util/Expected.hpp"
 
 #    include <pajlada/signals/signal.hpp>
+#    include <QJsonObject>
 #    include <QString>
+#    include <QUrl>
 
 #    include <memory>
 #    include <span>

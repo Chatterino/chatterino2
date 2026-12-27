@@ -125,8 +125,6 @@ private:
 
     void queueChangeNotification();
 
-    ExpectedStr<void> downloadImpl(const DownloadArgs &args);
-
     ExpectedStr<void> finishDownload(const RemotePlugin &remote,
                                      const std::filesystem::path &pluginDir);
 

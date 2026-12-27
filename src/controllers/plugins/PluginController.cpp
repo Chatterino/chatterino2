@@ -36,10 +36,12 @@
 #    include "singletons/WindowManager.hpp"
 #    include "util/FilesystemHelpers.hpp"
 #    include "util/PostToThread.hpp"
+#    include "util/QStringHash.hpp"  // IWYU pragma: keep
 #    include "util/Variant.hpp"
 #    include "widgets/splits/SplitContainerNode.hpp"
 #    include "widgets/Window.hpp"
 
+#    include <boost/unordered/unordered_flat_map.hpp>
 #    include <lauxlib.h>
 #    include <lua.h>
 #    include <lualib.h>
@@ -403,6 +405,18 @@ ExpectedStr<void> PluginController::removePlugin(const QString &id,
     {
         return makeUnexpected("Plugin not found");
     }
+
+    // FIXME: The plugin's destructor should do this.
+    if (const auto *oPlugin = std::get_if<PluginPtr>(&it->second))
+    {
+        const auto &plugin = *oPlugin;
+
+        for (const auto &[cmd, _] : plugin->ownedCommands)
+        {
+            getApp()->getCommands()->unregisterPluginCommand(cmd);
+        }
+    }
+
     QDir loadDirectory = std::visit(variant::Overloaded{
                                         [&](const PluginPtr &loaded) {
                                             return loaded->loadDirectory();
@@ -412,9 +426,6 @@ ExpectedStr<void> PluginController::removePlugin(const QString &id,
                                         },
                                     },
                                     it->second);
-
-    this->plugins_.erase(it);
-    this->queueChangeNotification();
 
     if (args.eraseData)
     {
@@ -463,6 +474,9 @@ ExpectedStr<void> PluginController::removePlugin(const QString &id,
         getSettings()->enabledPlugins.setValue(vec);
     }
 
+    this->plugins_.erase(it);
+    this->queueChangeNotification();
+
     return {};
 }
 
@@ -507,16 +521,6 @@ void PluginController::download(const DownloadArgs &args)
             args.onDone(makeUnexpected(u"Plugin already exists"_s));
             return;
         }
-
-        auto err = this->removePlugin(id, {
-                                              .eraseData = false,
-                                              .disable = false,
-                                          });
-        if (!err)
-        {
-            args.onDone(err);
-            return;
-        }
     }
     else if (args.update)
     {
@@ -538,48 +542,62 @@ void PluginController::download(const DownloadArgs &args)
     pluginDir = std::filesystem::canonical(pluginDir, ec);
     if (ec)
     {
-        args.onDone(makeUnexpected(u"Failed canonicalize plugin directory: " %
-                                   QString::fromStdString(ec.message())));
+        args.onDone(
+            makeUnexpected(u"Failed to canonicalize plugin directory: " %
+                           QString::fromStdString(ec.message())));
         return;
     }
-    auto infoJsonPath = pluginDir / "info.json";
+    auto infoJsonPath = (pluginDir / "info.json").lexically_normal();
 
     QUrl baseUrl = args.remotePlugin->downloadURL;
-    std::vector<std::pair<QUrl, QString>> files;
+    boost::unordered_flat_map<QString, QUrl> files;
     for (const auto &path : args.remotePlugin->meta.files)
     {
-        auto url = baseUrl;
-        url.setPath(url.path(QUrl::FullyEncoded) % '/' % path);
-        if (!baseUrl.isParentOf(url))
+        auto url = args.remotePlugin->fileUrl(path);
+        if (!url.isValid() || !baseUrl.isParentOf(url))
         {
-            args.onDone(makeUnexpected(u"Plugin contains invalid file: '" %
-                                       url.toString() % "'"));
+            args.onDone(makeUnexpected(u"Invalid url for '" % path % u'.'));
             return;
         }
-        auto localPath = pluginDir / qStringToStdPath(path);
+
+        auto localPath =
+            (pluginDir / qStringToStdPath(path)).lexically_normal();
         if (localPath == infoJsonPath)
         {
             continue;  // We write this later.
         }
         auto parent = localPath.parent_path();
-        if (parent != localPath)
+        if (parent != pluginDir)
         {
             std::filesystem::create_directories(parent, ec);
             if (ec)
             {
                 args.onDone(makeUnexpected(
-                    u"Failed crete parent directories for '" % path % u"': " %
-                    QString::fromStdString(ec.message())));
+                    u"Failed to create parent directories for '" % path %
+                    u"': " % QString::fromStdString(ec.message())));
                 return;
             }
         }
-        files.emplace_back(std::move(url), stdPathToQString(localPath));
+        files.emplace(stdPathToQString(localPath), std::move(url));
     }
 
     if (files.empty())
     {
         args.onDone(makeUnexpected(u"No files to download"_s));
         return;
+    }
+
+    if (existingIt != this->plugins_.end())
+    {
+        auto err = this->removePlugin(id, {
+                                              .eraseData = false,
+                                              .disable = false,
+                                          });
+        if (!err)
+        {
+            args.onDone(err);
+            return;
+        }
     }
 
     struct State {
@@ -657,7 +675,7 @@ void PluginController::download(const DownloadArgs &args)
     }
 
     // Send out the requests - rely on Qt to buffer requests.
-    for (const auto &[url, path] : files)
+    for (const auto &[path, url] : files)
     {
         fetchFile(url, [pushOnGUI, path](ExpectedStr<QByteArray> res) mutable {
             if (!res)
@@ -675,7 +693,13 @@ void PluginController::download(const DownloadArgs &args)
                                              f.errorString()));
                     return;
                 }
-                f.write(*res);
+                qint64 nBytes = f.write(*res);
+                if (nBytes < 0)
+                {
+                    pushOnGUI(makeUnexpected(u"Failed to write '" % path %
+                                             u"': " % f.errorString()));
+                    return;
+                }
             }
             pushOnGUI({});
         });
@@ -692,7 +716,13 @@ ExpectedStr<void> PluginController::finishDownload(
             return makeUnexpected(u"Failed to open info.json for writing: " %
                                   metaFile.errorString());
         }
-        metaFile.write(QJsonDocument(remote.meta.toJson()).toJson());
+        qint64 nBytes =
+            metaFile.write(QJsonDocument(remote.meta.toJson()).toJson());
+        if (nBytes < 0)
+        {
+            return makeUnexpected(u"Failed to write info.json: " %
+                                  metaFile.errorString());
+        }
     }
     bool ok = this->tryLoadFromDir(pluginDir);
     if (!ok)
