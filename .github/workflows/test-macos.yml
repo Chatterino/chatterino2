@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
   merge_group:
+  push:
+    branches:
+      - master
 
 env:
   TWITCH_PUBSUB_SERVER_TAG: v1.0.12

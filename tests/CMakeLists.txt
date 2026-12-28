@@ -142,8 +142,8 @@ endif()
 if(USE_PRECOMPILED_HEADERS AND NOT APPLE)
     message(STATUS "Reusing precompiled headers for tests from chatterino-lib")
     target_precompile_headers(${PROJECT_NAME} REUSE_FROM chatterino-lib)
-    if (NOT MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-        # Clang complains about a mismatch between the PCH and the test target 
+    if (NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|GNU)$")
+        # Clang and GCC complain about a mismatch between the PCH and the test target
         # where the PCH has POSIX threads enabled, but the target doesn't.
         # chatterino-lib already links to `Threads::Threads` and even if the 
         # chatterino-test does the same, CMake doesn't want to add the -pthread 
