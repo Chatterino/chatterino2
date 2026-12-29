@@ -13,18 +13,32 @@ namespace chatterino::lua {
 /// A callback that captures the `self` argument. Used for method calls.
 struct LuaMethodRef {
     LuaMethodRef() = default;
-    LuaMethodRef(PluginWeakRef pluginRef, sol::main_protected_function pfn,
-                 sol::main_reference self)
-        : fn(std::move(pluginRef), std::move(pfn))
+    LuaMethodRef(const PluginWeakRef &pluginRef,
+                 sol::main_protected_function pfn, sol::main_reference self)
+        : fn(pluginRef, std::move(pfn))
         , self(std::move(self))
     {
-        if (!this->self.valid() || !this->isAlive())
+        const bool pluginAlive = pluginRef.isAlive();
+        if (!this->self.valid() || !this->fn.isAlive())
         {
-            this->reset();
+            if (!pluginAlive)
+            {
+                this->self.abandon();
+            }
+            this->self.reset();
+            this->fn.reset();
         }
     }
 
-    LuaMethodRef(const LuaMethodRef &other) = default;
+    LuaMethodRef(const LuaMethodRef &other)
+        : fn(other.fn)
+    {
+        if (other.fn.isAlive())
+        {
+            this->self = other.self;
+        }
+    }
+
     LuaMethodRef(LuaMethodRef &&) = default;
 
     LuaMethodRef &operator=(const LuaMethodRef &other)
@@ -34,14 +48,12 @@ struct LuaMethodRef {
             return *this;
         }
 
-        if (!this->fn.isAlive())
-        {
-            // Reset the reference before we assign a new reference to it to
-            // avoid destroying it.
-            this->self.abandon();
-        }
+        this->reset();
         this->fn = other.fn;
-        this->self = other.self;
+        if (other.isAlive())
+        {
+            this->self = other.self;
+        }
         return *this;
     }
 
@@ -74,14 +86,11 @@ struct LuaMethodRef {
 
     void reset()
     {
-        if (this->fn.isAlive())
-        {
-            this->self.reset();
-        }
-        else
+        if (!this->fn.isAlive())
         {
             this->self.abandon();
         }
+        this->self.reset();
         this->fn.reset();
     }
 

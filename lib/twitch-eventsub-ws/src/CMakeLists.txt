@@ -62,6 +62,7 @@ target_link_libraries(${PROJECT_NAME}
         Boost::headers
         OpenSSL::SSL
         OpenSSL::Crypto
+        BoostCertify
         )
 
 if("${Boost_VERSION_MAJOR}.${Boost_VERSION_MINOR}.${Boost_VERSION_PATCH}" VERSION_GREATER_EQUAL "1.93.0")
