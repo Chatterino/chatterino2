@@ -205,7 +205,7 @@
             "messageText": "purple announcement",
             "searchText": "pajlada  pajlada: purple announcement ",
             "timestamp": "2026-04-18T11:15:32Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "124"
             },
