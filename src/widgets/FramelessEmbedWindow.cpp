@@ -5,10 +5,12 @@
 #include "widgets/FramelessEmbedWindow.hpp"
 
 #include "Application.hpp"
+#include "common/Args.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "util/Twitch.hpp"
 #include "widgets/splits/Split.hpp"
 
+#include <QApplication>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QMessageBox>
@@ -17,24 +19,10 @@
 #    include "Windows.h"
 #endif
 
-namespace {
-
-#ifdef USEWINSDK
-HWND toHwnd(unsigned long long windowId)
-{
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
-    return reinterpret_cast<HWND>(windowId);
-}
-#endif
-
-}  // namespace
-
 namespace chatterino {
 
-FramelessEmbedWindow::FramelessEmbedWindow(
-    std::optional<unsigned long long> parentWindowId)
+FramelessEmbedWindow::FramelessEmbedWindow()
     : BaseWindow({BaseWindow::Frameless, BaseWindow::DisableLayoutSave})
-    , parentWindowId_(parentWindowId)
 {
     this->split_ = new Split((QWidget *)nullptr);
     auto *layout = new QHBoxLayout;
@@ -45,21 +33,6 @@ FramelessEmbedWindow::FramelessEmbedWindow(
     layout->addWidget(this->split_);
 
     this->getLayoutContainer()->setLayout(layout);
-
-#ifdef USEWINSDK
-    this->parentCheckTimer_.setInterval(1000);
-    QObject::connect(&this->parentCheckTimer_, &QTimer::timeout, this, [this] {
-        auto *parent = toHwnd(*this->parentWindowId_);
-        // Windows destroys our window along with its parent, and may reuse
-        // the parent's handle, so check that we're still its child.
-        if (::IsWindow(parent) == FALSE ||
-            ::GetAncestor(toHwnd(this->winId()), GA_PARENT) != parent)
-        {
-            this->parentCheckTimer_.stop();
-            this->parentLost.invoke();
-        }
-    });
-#endif
 }
 
 #ifdef USEWINSDK
@@ -101,21 +74,19 @@ bool FramelessEmbedWindow::nativeEvent(const QByteArray &eventType,
 
 void FramelessEmbedWindow::showEvent(QShowEvent *)
 {
-    if (!this->parentWindowId_ || this->embedded_)
+    if (!getApp()->getArgs().parentWindowId)
     {
         return;
     }
 
-    if (auto *parentHwnd = toHwnd(*this->parentWindowId_))
+    if (auto parentHwnd =
+            reinterpret_cast<HWND>(getApp()->getArgs().parentWindowId.value()))
     {
         auto handle = reinterpret_cast<HWND>(this->winId());
         if (!::SetParent(handle, parentHwnd))
         {
-            this->parentLost.invoke();
-            return;
+            QApplication::exit(1);
         }
-        this->embedded_ = true;
-        this->parentCheckTimer_.start();
 
         QJsonDocument doc;
         QJsonObject root;
