@@ -6,14 +6,26 @@
 
 #include "widgets/BaseWindow.hpp"
 
+#include <pajlada/signals/signal.hpp>
+#include <QTimer>
+
+#include <optional>
+
 namespace chatterino {
 
 class Split;
 
+/// A frameless window with one split. On Windows, it embeds itself into the
+/// native window `parentWindowId` when it's shown.
 class FramelessEmbedWindow : public BaseWindow
 {
 public:
-    FramelessEmbedWindow();
+    explicit FramelessEmbedWindow(
+        std::optional<unsigned long long> parentWindowId);
+
+    /// Invoked when the window couldn't be embedded or its parent window is
+    /// gone.
+    pajlada::Signals::NoArgSignal parentLost;
 
 protected:
 #ifdef USEWINSDK
@@ -26,6 +38,9 @@ protected:
 
 private:
     Split *split_{};
+    std::optional<unsigned long long> parentWindowId_;
+    bool embedded_{};
+    QTimer parentCheckTimer_;
 };
 
 }  // namespace chatterino

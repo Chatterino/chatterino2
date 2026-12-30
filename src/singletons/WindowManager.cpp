@@ -30,6 +30,7 @@
 #include "widgets/Window.hpp"
 
 #include <pajlada/settings/backup.hpp>
+#include <QApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -40,6 +41,7 @@
 
 #include <chrono>
 #include <optional>
+#include <tuple>
 
 using namespace Qt::Literals;
 
@@ -509,7 +511,11 @@ void WindowManager::initialize()
 
     if (this->appArgs.isFramelessEmbed)
     {
-        this->framelessEmbedWindow_.reset(new FramelessEmbedWindow);
+        this->framelessEmbedWindow_ = std::make_unique<FramelessEmbedWindow>(
+            this->appArgs.parentWindowId);
+        std::ignore = this->framelessEmbedWindow_->parentLost.connect([] {
+            QApplication::exit(1);
+        });
         this->framelessEmbedWindow_->show();
     }
 
