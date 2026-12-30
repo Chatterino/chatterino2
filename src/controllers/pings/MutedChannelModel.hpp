@@ -12,6 +12,7 @@ namespace chatterino {
 
 class MutedChannelModel : public SignalVectorModel<QString>
 {
+public:
     explicit MutedChannelModel(QObject *parent);
 
 protected:

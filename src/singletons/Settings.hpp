@@ -777,7 +777,6 @@ private:
         {"/moderation/actions"};
     ChatterinoSetting<std::vector<ChannelLog>> loggedChannelsSetting = {
         "/logging/channels"};
-    SignalVector<QString> mutedChannels;
 
     IntSetting settingsVersion = {
         "/misc/settingsVersion",
@@ -813,6 +812,7 @@ private:
 public:
     SignalVector<highlights::AnyHighlight> sharedHighlights;
     SignalVector<HighlightBlacklistUser> blacklistedUsers;
+    SignalVector<QString> mutedChannels;
     SignalVector<IgnorePhrase> ignoredMessages;
     SignalVector<FilterRecordPtr> filterRecords;
     SignalVector<Nickname> nicknames;
