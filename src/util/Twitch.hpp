@@ -23,6 +23,12 @@ void stripChannelName(QString &channelName);
 /// Strips a leading `#` and lowercases the name
 QString cleanChannelName(const QString &dirtyChannelName);
 
+/// Whether `channelName` can be put in a raw IRC command: only ASCII letters,
+/// digits and underscores. Channel names can come from outside (the browser
+/// extension, window layouts, plugins), and a line break would let them add
+/// their own commands.
+bool isIrcSafeChannelName(const QString &channelName);
+
 using ParsedUserName = QString;
 using ParsedUserID = QString;
 

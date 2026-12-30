@@ -374,6 +374,40 @@ TEST(UtilTwitch, UserNameRegexp)
     }
 }
 
+TEST(UtilTwitch, IsIrcSafeChannelName)
+{
+    struct TestCase {
+        QString channelName;
+        bool safe;
+    };
+
+    std::vector<TestCase> tests{
+        {"pajlada", true},
+        {"_pajlada", true},
+        {"a", true},
+        {"forsen_123", true},
+        {"", false},
+        {"pajlada\r\nPRIVMSG #forsen :hi", false},
+        {"pajlada\n", false},
+        {"pajlada\r", false},
+        {QString("paj") + QChar(0) + "lada", false},
+        {"paj lada", false},
+        {"pajlada,forsen", false},
+        {"#pajlada", false},
+        {"/watching", false},
+        {QString::fromUtf8("pajl\xc3\xa4"
+                           "da"),
+         false},
+    };
+
+    for (const auto &[channelName, safe] : tests)
+    {
+        EXPECT_EQ(isIrcSafeChannelName(channelName), safe)
+            << "Channel name " << channelName << " should"
+            << (safe ? "" : " not") << " be safe";
+    }
+}
+
 TEST(UtilTwitch, CleanHelixColor)
 {
     struct TestCase {
