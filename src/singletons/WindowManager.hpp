@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "common/Common.hpp"
 #include "common/FlagsEnum.hpp"
 #include "util/SignalListener.hpp"
 #include "widgets/splits/SplitContainer.hpp"
@@ -11,11 +12,14 @@
 #include <pajlada/settings/settinglistener.hpp>
 #include <QObject>
 #include <QPoint>
+#include <QRect>
 #include <QTimer>
 
 #include <memory>
+#include <optional>
 #include <set>
 #include <span>
+#include <unordered_map>
 
 namespace chatterino {
 
@@ -115,6 +119,14 @@ public:
     // existing Split or SplitContainer, consider using Split::popup() or SplitContainer::popup().
     Window &openInPopup(ChannelPtr channel);
 
+    /// Shows `channel` in a frameless split embedded into the native window
+    /// `parentWindowId` (Windows only). A split already embedded there
+    /// switches to `channel`. `bounds` are in the parent's client coordinates,
+    /// in physical pixels.
+    void embedSplit(unsigned long long parentWindowId, ChannelPtr channel,
+                    std::optional<QRect> bounds);
+    void closeEmbeddedSplit(unsigned long long parentWindowId);
+
     void select(Split *split);
     void select(SplitContainer *container);
     /**
@@ -205,6 +217,8 @@ private:
     QSet<size_t> usedPopupIDs;
 
     std::unique_ptr<FramelessEmbedWindow> framelessEmbedWindow_;
+    std::unordered_map<unsigned long long, QObjectPtr<FramelessEmbedWindow>>
+        embeddedSplits_;
     Window *mainWindow_{};
     Window *selectedWindow_{};
 

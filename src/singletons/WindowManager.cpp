@@ -17,6 +17,7 @@
 #include "util/CombinePath.hpp"
 #include "util/DebugCount.hpp"
 #include "util/FilesystemHelpers.hpp"
+#include "util/PostToThread.hpp"
 #include "util/SignalListener.hpp"
 #include "util/Variant.hpp"
 #include "widgets/AccountSwitchPopup.hpp"
@@ -30,6 +31,7 @@
 #include "widgets/Window.hpp"
 
 #include <pajlada/settings/backup.hpp>
+#include <QApplication>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -40,6 +42,7 @@
 
 #include <chrono>
 #include <optional>
+#include <tuple>
 
 using namespace Qt::Literals;
 
@@ -433,6 +436,38 @@ Window &WindowManager::openInPopup(ChannelPtr channel)
     return popup;
 }
 
+void WindowManager::embedSplit(unsigned long long parentWindowId,
+                               ChannelPtr channel, std::optional<QRect> bounds)
+{
+    assertInGuiThread();
+
+    auto &window = this->embeddedSplits_[parentWindowId];
+    if (!window)
+    {
+        window.reset(new FramelessEmbedWindow(parentWindowId));
+        // Deferred: this can fire inside show(), while we use `window`.
+        std::ignore = window->parentLost.connect([this, parentWindowId] {
+            postToThread([this, parentWindowId] {
+                this->closeEmbeddedSplit(parentWindowId);
+            });
+        });
+        window->show();
+    }
+
+    window->setChannel(std::move(channel));
+    if (bounds)
+    {
+        window->setEmbeddedBounds(*bounds);
+    }
+}
+
+void WindowManager::closeEmbeddedSplit(unsigned long long parentWindowId)
+{
+    assertInGuiThread();
+
+    this->embeddedSplits_.erase(parentWindowId);
+}
+
 void WindowManager::select(Split *split)
 {
     this->selectSplit.invoke(split);
@@ -509,7 +544,11 @@ void WindowManager::initialize()
 
     if (this->appArgs.isFramelessEmbed)
     {
-        this->framelessEmbedWindow_.reset(new FramelessEmbedWindow);
+        this->framelessEmbedWindow_.reset(
+            new FramelessEmbedWindow(this->appArgs.parentWindowId));
+        std::ignore = this->framelessEmbedWindow_->parentLost.connect([] {
+            QApplication::exit(1);
+        });
         this->framelessEmbedWindow_->show();
     }
 

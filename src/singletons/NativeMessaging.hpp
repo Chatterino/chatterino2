@@ -7,6 +7,9 @@
 #include "common/Atomic.hpp"
 #include "util/Expected.hpp"
 
+#include <QJsonObject>
+#include <QJsonValue>
+#include <QRect>
 #include <QString>
 #include <QThread>
 
@@ -25,6 +28,21 @@ ExpectedStr<void> writeManifestTo(QString directory, const QString &nmDirectory,
 /// Returns nullopt if the path is empty or relative.
 std::optional<QString> parseCustomPath(QString path);
 #endif
+
+/// A `popup` message: open `channelName` in a popup, or embed it into the
+/// native window `parentWindowId`.
+struct PopupRequest {
+    QString channelName;
+    std::optional<unsigned long long> parentWindowId;
+    /// Where to put the embedded split, in the parent's client coordinates.
+    std::optional<QRect> bounds;
+};
+
+/// Returns nullopt if the message is invalid.
+std::optional<PopupRequest> parsePopupRequest(const QJsonObject &root);
+
+/// Parses a native window id given as a decimal string or a number.
+std::optional<unsigned long long> parseWindowId(const QJsonValue &value);
 
 }  // namespace chatterino::nm::detail
 
@@ -75,6 +93,8 @@ private:
         void handleSelect(const QJsonObject &root);
         void handleDetach(const QJsonObject &root);
         void handleSync(const QJsonObject &root);
+        void handlePopup(const QJsonObject &root);
+        void handleClosePopup(const QJsonObject &root);
 
         NativeMessagingServer &parent_;
     };

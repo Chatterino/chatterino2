@@ -5,11 +5,10 @@
 #include "widgets/FramelessEmbedWindow.hpp"
 
 #include "Application.hpp"
-#include "common/Args.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "util/Twitch.hpp"
 #include "widgets/splits/Split.hpp"
 
-#include <QApplication>
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QMessageBox>
@@ -20,15 +19,70 @@
 
 namespace chatterino {
 
-FramelessEmbedWindow::FramelessEmbedWindow()
+FramelessEmbedWindow::FramelessEmbedWindow(
+    std::optional<unsigned long long> parentWindowId)
     : BaseWindow({BaseWindow::Frameless, BaseWindow::DisableLayoutSave})
+    , parentWindowId_(parentWindowId)
 {
     this->split_ = new Split((QWidget *)nullptr);
     auto *layout = new QHBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
+    // The window we're embedded in decides our size. Without this, the split's
+    // minimum width (e.g. a long stream title) would become the window's.
+    this->split_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     layout->addWidget(this->split_);
 
     this->getLayoutContainer()->setLayout(layout);
+
+#ifdef USEWINSDK
+    this->parentCheckTimer_.setInterval(1000);
+    QObject::connect(&this->parentCheckTimer_, &QTimer::timeout, this, [this] {
+        auto parent = reinterpret_cast<HWND>(*this->parentWindowId_);
+        // Windows destroys our window along with its parent, and may reuse
+        // the parent's handle, so check that we're still its child.
+        if (!::IsWindow(parent) ||
+            ::GetAncestor(reinterpret_cast<HWND>(this->winId()), GA_PARENT) !=
+                parent)
+        {
+            this->parentCheckTimer_.stop();
+            this->parentLost.invoke();
+        }
+    });
+#endif
+}
+
+void FramelessEmbedWindow::setChannel(ChannelPtr channel)
+{
+    this->split_->setChannel(std::move(channel));
+}
+
+void FramelessEmbedWindow::setEmbeddedBounds(QRect bounds)
+{
+#ifdef USEWINSDK
+    if (!this->embedded_)
+    {
+        return;
+    }
+
+    // Stay inside the parent, which also keeps a bad size from allocating a
+    // huge window.
+    RECT client{};
+    if (!::GetClientRect(reinterpret_cast<HWND>(*this->parentWindowId_),
+                         &client))
+    {
+        return;
+    }
+    bounds = bounds.intersected(QRect(0, 0, client.right, client.bottom));
+    if (bounds.isEmpty())
+    {
+        return;
+    }
+
+    ::MoveWindow(reinterpret_cast<HWND>(this->winId()), bounds.x(), bounds.y(),
+                 bounds.width(), bounds.height(), true);
+#else
+    (void)bounds;
+#endif
 }
 
 #ifdef USEWINSDK
@@ -53,8 +107,14 @@ bool FramelessEmbedWindow::nativeEvent(const QByteArray &eventType,
             {
                 auto channelName = root.value("channel-name").toString();
 
-                this->split_->setChannel(
-                    getApp()->getTwitch()->getOrAddChannel(channelName));
+                // The name ends up in raw IRC commands.
+                auto match = twitchUserNameRegexp().match(channelName);
+                if (match.hasMatch() &&
+                    match.capturedLength() == channelName.length())
+                {
+                    this->setChannel(
+                        getApp()->getTwitch()->getOrAddChannel(channelName));
+                }
             }
         }
     }
@@ -64,19 +124,21 @@ bool FramelessEmbedWindow::nativeEvent(const QByteArray &eventType,
 
 void FramelessEmbedWindow::showEvent(QShowEvent *)
 {
-    if (!getApp()->getArgs().parentWindowId)
+    if (!this->parentWindowId_ || this->embedded_)
     {
         return;
     }
 
-    if (auto parentHwnd =
-            reinterpret_cast<HWND>(getApp()->getArgs().parentWindowId.value()))
+    if (auto parentHwnd = reinterpret_cast<HWND>(*this->parentWindowId_))
     {
         auto handle = reinterpret_cast<HWND>(this->winId());
         if (!::SetParent(handle, parentHwnd))
         {
-            QApplication::exit(1);
+            this->parentLost.invoke();
+            return;
         }
+        this->embedded_ = true;
+        this->parentCheckTimer_.start();
 
         QJsonDocument doc;
         QJsonObject root;
