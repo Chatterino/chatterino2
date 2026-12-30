@@ -53,10 +53,11 @@ std::optional<QString> askForChannelName(QWidget *parent)
                      &QDialog::accept);
     QObject::connect(buttonBox, &QDialogButtonBox::rejected, &dialog,
                      &QDialog::reject);
-    QObject::connect(lineEdit, &QLineEdit::textChanged, [buttonBox, lineEdit] {
-        buttonBox->button(QDialogButtonBox::Ok)
-            ->setEnabled(lineEdit->hasAcceptableInput());
-    });
+    QObject::connect(lineEdit, &QLineEdit::textChanged, &dialog,
+                     [buttonBox, lineEdit] {
+                         buttonBox->button(QDialogButtonBox::Ok)
+                             ->setEnabled(lineEdit->hasAcceptableInput());
+                     });
 
     if (dialog.exec() == QDialog::Accepted)
     {
