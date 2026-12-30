@@ -382,22 +382,22 @@ TEST(UtilTwitch, IsIrcSafeChannelName)
     };
 
     std::vector<TestCase> tests{
-        {"pajlada", true},
-        {"_pajlada", true},
-        {"a", true},
-        {"forsen_123", true},
-        {"", false},
-        {"pajlada\r\nPRIVMSG #forsen :hi", false},
-        {"pajlada\n", false},
-        {"pajlada\r", false},
-        {QString("paj") + QChar(0) + "lada", false},
-        {"paj lada", false},
-        {"pajlada,forsen", false},
-        {"#pajlada", false},
-        {"/watching", false},
-        {QString::fromUtf8("pajl\xc3\xa4"
-                           "da"),
-         false},
+        {.channelName = "pajlada", .safe = true},
+        {.channelName = "_pajlada", .safe = true},
+        {.channelName = "a", .safe = true},
+        {.channelName = "forsen_123", .safe = true},
+        {.channelName = "", .safe = false},
+        {.channelName = "pajlada\r\nPRIVMSG #forsen :hi", .safe = false},
+        {.channelName = "pajlada\n", .safe = false},
+        {.channelName = "pajlada\r", .safe = false},
+        {.channelName = QString("paj") + QChar(0) + "lada", .safe = false},
+        {.channelName = "paj lada", .safe = false},
+        {.channelName = "pajlada,forsen", .safe = false},
+        {.channelName = "#pajlada", .safe = false},
+        {.channelName = "/watching", .safe = false},
+        {.channelName = QString::fromUtf8("pajl\xc3\xa4"
+                                          "da"),
+         .safe = false},
     };
 
     for (const auto &[channelName, safe] : tests)
