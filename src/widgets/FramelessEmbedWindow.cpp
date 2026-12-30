@@ -17,6 +17,18 @@
 #    include "Windows.h"
 #endif
 
+namespace {
+
+#ifdef USEWINSDK
+HWND toHwnd(unsigned long long windowId)
+{
+    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast,performance-no-int-to-ptr)
+    return reinterpret_cast<HWND>(windowId);
+}
+#endif
+
+}  // namespace
+
 namespace chatterino {
 
 FramelessEmbedWindow::FramelessEmbedWindow(
@@ -37,12 +49,11 @@ FramelessEmbedWindow::FramelessEmbedWindow(
 #ifdef USEWINSDK
     this->parentCheckTimer_.setInterval(1000);
     QObject::connect(&this->parentCheckTimer_, &QTimer::timeout, this, [this] {
-        auto parent = reinterpret_cast<HWND>(*this->parentWindowId_);
+        auto *parent = toHwnd(*this->parentWindowId_);
         // Windows destroys our window along with its parent, and may reuse
         // the parent's handle, so check that we're still its child.
-        if (!::IsWindow(parent) ||
-            ::GetAncestor(reinterpret_cast<HWND>(this->winId()), GA_PARENT) !=
-                parent)
+        if (::IsWindow(parent) == FALSE ||
+            ::GetAncestor(toHwnd(this->winId()), GA_PARENT) != parent)
         {
             this->parentCheckTimer_.stop();
             this->parentLost.invoke();
@@ -67,8 +78,7 @@ void FramelessEmbedWindow::setEmbeddedBounds(QRect bounds)
     // Stay inside the parent, which also keeps a bad size from allocating a
     // huge window.
     RECT client{};
-    if (!::GetClientRect(reinterpret_cast<HWND>(*this->parentWindowId_),
-                         &client))
+    if (::GetClientRect(toHwnd(*this->parentWindowId_), &client) == FALSE)
     {
         return;
     }
@@ -78,8 +88,8 @@ void FramelessEmbedWindow::setEmbeddedBounds(QRect bounds)
         return;
     }
 
-    ::MoveWindow(reinterpret_cast<HWND>(this->winId()), bounds.x(), bounds.y(),
-                 bounds.width(), bounds.height(), true);
+    ::MoveWindow(toHwnd(this->winId()), bounds.x(), bounds.y(), bounds.width(),
+                 bounds.height(), TRUE);
 #else
     (void)bounds;
 #endif
@@ -129,7 +139,7 @@ void FramelessEmbedWindow::showEvent(QShowEvent *)
         return;
     }
 
-    if (auto parentHwnd = reinterpret_cast<HWND>(*this->parentWindowId_))
+    if (auto *parentHwnd = toHwnd(*this->parentWindowId_))
     {
         auto handle = reinterpret_cast<HWND>(this->winId());
         if (!::SetParent(handle, parentHwnd))

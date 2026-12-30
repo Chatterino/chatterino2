@@ -544,8 +544,8 @@ void WindowManager::initialize()
 
     if (this->appArgs.isFramelessEmbed)
     {
-        this->framelessEmbedWindow_.reset(
-            new FramelessEmbedWindow(this->appArgs.parentWindowId));
+        this->framelessEmbedWindow_ = std::make_unique<FramelessEmbedWindow>(
+            this->appArgs.parentWindowId);
         std::ignore = this->framelessEmbedWindow_->parentLost.connect([] {
             QApplication::exit(1);
         });

@@ -36,6 +36,8 @@ struct PopupRequest {
     std::optional<unsigned long long> parentWindowId;
     /// Where to put the embedded split, in the parent's client coordinates.
     std::optional<QRect> bounds;
+
+    bool operator==(const PopupRequest &) const = default;
 };
 
 /// Returns nullopt if the message is invalid.

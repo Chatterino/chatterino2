@@ -126,22 +126,25 @@ TEST(NativeMessaging, parseWindowId)
 
 TEST(NativeMessaging, parsePopupRequest)
 {
-    auto popup =
-        parsePopupRequest(parseJson(R"({"type": "twitch", "name": "forsen"})"));
-    ASSERT_TRUE(popup.has_value());
-    ASSERT_EQ(popup->channelName, u"forsen"_s);
-    ASSERT_EQ(popup->parentWindowId, std::nullopt);
-    ASSERT_EQ(popup->bounds, std::nullopt);
+    ASSERT_EQ(
+        parsePopupRequest(parseJson(R"({"type": "twitch", "name": "forsen"})")),
+        std::optional(PopupRequest{
+            .channelName = u"forsen"_s,
+            .parentWindowId = std::nullopt,
+            .bounds = std::nullopt,
+        }));
 
-    auto embedded = parsePopupRequest(parseJson(R"({
+    ASSERT_EQ(parsePopupRequest(parseJson(R"({
         "type": "twitch",
         "name": "forsen",
         "parentWindowId": "1234",
         "bounds": {"x": 10, "y": 20, "width": 300, "height": 400}
-    })"));
-    ASSERT_TRUE(embedded.has_value());
-    ASSERT_EQ(embedded->parentWindowId, 1234ULL);
-    ASSERT_EQ(embedded->bounds, QRect(10, 20, 300, 400));
+    })")),
+              std::optional(PopupRequest{
+                  .channelName = u"forsen"_s,
+                  .parentWindowId = 1234ULL,
+                  .bounds = QRect(10, 20, 300, 400),
+              }));
 
     // no channel, or not a Twitch channel
     ASSERT_EQ(parsePopupRequest(parseJson(R"({"type": "twitch"})")),
