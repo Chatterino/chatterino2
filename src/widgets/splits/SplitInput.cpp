@@ -242,7 +242,6 @@ void SplitInput::initLayout()
         layoutCreator.setLayoutType<QVBoxLayout>().withoutMargin().assign(
             &this->ui_.vbox);
     layout->setSpacing(0);
-    this->applyOuterMargin();
 
     // backwards ui
     {
@@ -288,7 +287,7 @@ void SplitInput::initLayout()
     // reply label stuff
     auto replyWrapper =
         layout.emplace<QWidget>().assign(&this->ui_.replyWrapper);
-    replyWrapper->setContentsMargins(0, 0, 1, 1);
+    replyWrapper->setContentsMargins(0, 1, 0, 0);
 
     auto replyVbox =
         replyWrapper.setLayoutType<QVBoxLayout>().withoutMargin().assign(
@@ -325,7 +324,7 @@ void SplitInput::initLayout()
 
     auto inputWrapper =
         layout.emplace<QWidget>().assign(&this->ui_.inputWrapper);
-    inputWrapper->setContentsMargins(1, 1, 1, 1);
+    inputWrapper->setContentsMargins(0, 1, 0, 0);
 
     // hbox for input, right box
     auto hboxLayout =
@@ -364,7 +363,8 @@ void SplitInput::initLayout()
         this->managedConnections_);
 
     // right box
-    auto box = hboxLayout.emplace<QVBoxLayout>().withoutMargin();
+    auto box = hboxLayout.emplace<QVBoxLayout>().withoutMargin().assign(
+        &this->ui_.rightBox);
     box->setSpacing(0);
     {
         auto hbox = box.emplace<QHBoxLayout>().withoutMargin();
@@ -460,10 +460,6 @@ void SplitInput::scaleChangedEvent(float scale)
     if (!this->hidden)
     {
         this->setMaximumHeight(this->scaledMaxHeight());
-        if (this->replyTarget_ != nullptr)
-        {
-            this->ui_.vbox->setSpacing(this->marginForTheme());
-        }
     }
     this->updateFonts();
 }
@@ -506,19 +502,14 @@ void SplitInput::themeChangedEvent()
     {
         this->ui_.replyLabel->setStyleSheet("color: #ccc");
     }
-
-    // update vbox
-    this->applyOuterMargin();
-    if (this->replyTarget_ != nullptr)
-    {
-        this->ui_.vbox->setSpacing(this->marginForTheme());
-    }
 }
 
 void SplitInput::updateEmoteButton()
 {
     auto scale = this->scale();
 
+    this->ui_.rightBox->setContentsMargins(0, 0, int(6 * scale),
+                                           int(5 * scale));
     this->ui_.emoteButton->setFixedHeight(int(18 * scale));
     // Make button slightly wider so it's easier to click
     this->ui_.emoteButton->setFixedWidth(int(24 * scale));
@@ -1522,38 +1513,31 @@ void SplitInput::paintEvent(QPaintEvent * /*event*/)
     const auto borderColor =
         this->theme->isLightTheme() ? QColor(0xcccccc) : QColor(0x333333);
 
-    const auto drawBorder = [&painter, &borderColor](QRect rect) {
-        if (rect.isEmpty())
-        {
-            return;
-        }
-
-        painter.fillRect(rect.left(), rect.top(), rect.width(), 1, borderColor);
-        painter.fillRect(rect.left(), rect.bottom(), rect.width(), 1,
-                         borderColor);
-        painter.fillRect(rect.left(), rect.top(), 1, rect.height(),
-                         borderColor);
-        painter.fillRect(rect.right(), rect.top(), 1, rect.height(),
-                         borderColor);
-    };
-
     const auto inputBoxRect = this->ui_.inputWrapper->geometry();
-    painter.fillRect(inputBoxRect, this->backgroundColor());
-    drawBorder(inputBoxRect);
+    if (!inputBoxRect.isEmpty())
+    {
+        painter.fillRect(inputBoxRect, this->backgroundColor());
+        painter.fillRect(inputBoxRect.left(), inputBoxRect.top(),
+                         inputBoxRect.width(), 1, borderColor);
+    }
 
     if (this->enableInlineReplying_ && this->replyTarget_ != nullptr)
     {
         const auto replyRect = this->ui_.replyWrapper->geometry();
-        painter.fillRect(replyRect, this->theme->splits.input.background);
-        drawBorder(replyRect);
+        if (!replyRect.isEmpty())
+        {
+            painter.fillRect(replyRect, this->theme->splits.input.background);
+            painter.fillRect(replyRect.left(), replyRect.top(),
+                             replyRect.width(), 1, borderColor);
 
-        painter.setPen(borderColor);
-        QPoint replyLabelBorderStart(
-            replyRect.x(),
-            replyRect.y() + this->ui_.replyHbox->geometry().height());
-        QPoint replyLabelBorderEnd(replyRect.right() - 1,
-                                   replyLabelBorderStart.y());
-        painter.drawLine(replyLabelBorderStart, replyLabelBorderEnd);
+            painter.setPen(borderColor);
+            QPoint replyLabelBorderStart(
+                replyRect.x(),
+                replyRect.y() + this->ui_.replyHbox->geometry().bottom() + 1);
+            QPoint replyLabelBorderEnd(replyRect.right(),
+                                       replyLabelBorderStart.y());
+            painter.drawLine(replyLabelBorderStart, replyLabelBorderEnd);
+        }
     }
 }
 
@@ -1604,8 +1588,6 @@ void SplitInput::setReply(MessagePtr target)
             this->ui_.replyMessage->setWidth(this->replyMessageWidth());
             this->ui_.replyMessage->setMessage(this->replyTarget_);
 
-            // add spacing between reply box and input box
-            this->ui_.vbox->setSpacing(this->marginForTheme());
             if (!this->isHidden())
             {
                 // update maximum height to give space for message
@@ -1680,7 +1662,6 @@ void SplitInput::clearReplyTarget()
     this->replyTarget_.reset();
     this->channelView_->clearReplyNavigationTarget();
     this->ui_.replyMessage->clearMessage();
-    this->ui_.vbox->setSpacing(0);
     if (!this->isHidden())
     {
         this->setMaximumHeight(this->scaledMaxHeight());
@@ -1708,24 +1689,6 @@ bool SplitInput::shouldPreventInput(const QString &text) const
     }
 
     return codepointLength(text) > TWITCH_MESSAGE_LIMIT;
-}
-
-int SplitInput::marginForTheme() const
-{
-    if (this->theme->isLightTheme())
-    {
-        return int(3 * this->scale());
-    }
-    else
-    {
-        return int(1 * this->scale());
-    }
-}
-
-void SplitInput::applyOuterMargin()
-{
-    auto margin = std::max(this->marginForTheme() - 1, 0);
-    this->ui_.vbox->setContentsMargins(margin, margin, margin, margin);
 }
 
 int SplitInput::replyMessageWidth() const

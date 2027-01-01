@@ -118,11 +118,18 @@ Split::Split(QWidget *parent)
     this->setFocusProxy(this->input_->ui_.textEdit);
 
     this->vbox_->setSpacing(0);
-    this->vbox_->setContentsMargins(1, 1, 1, 1);
+    this->vbox_->setContentsMargins(0, 0, 0, 0);
 
-    this->vbox_->addWidget(this->header_);
-    this->vbox_->addWidget(this->pinnedBanner_);
-    this->vbox_->addWidget(this->view_, 1);
+    this->vbox_->setContentsMargins(0, 0, 0, 0);
+
+    auto *contentLayout = new QVBoxLayout();
+    contentLayout->setSpacing(0);
+    contentLayout->setContentsMargins(1, 1, 1, 0);
+    contentLayout->addWidget(this->header_);
+    contentLayout->addWidget(this->pinnedBanner_);
+    contentLayout->addWidget(this->view_, 1);
+
+    this->vbox_->addLayout(contentLayout, 1);
     this->vbox_->addWidget(this->input_);
 
     this->input_->ui_.textEdit->installEventFilter(parent);
