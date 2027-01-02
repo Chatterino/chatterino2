@@ -23,6 +23,11 @@ public:
         return std::nullopt;
     }
 
+    std::unordered_map<QString, UserData> getUsers() const override
+    {
+        return this->userMap;
+    }
+
     // Update or insert extra data for the user's color override
     void setUserColor(const QString &userID,
                       const QString &colorString) override
@@ -34,6 +39,30 @@ public:
     void setUserNotes(const QString &userID, const QString &notes) override
     {
         this->userMap[userID].notes = notes;
+        this->userDataUpdated_.invoke();
+    }
+
+    void setUserNickname(const QString &userID,
+                         const QString &nickname) override
+    {
+        const auto trimmedNickname = nickname.trimmed();
+        const auto current = this->userMap.find(userID);
+        if (current == this->userMap.end() && trimmedNickname.isEmpty())
+        {
+            return;
+        }
+        if (current != this->userMap.end() &&
+            current->second.nickname == trimmedNickname)
+        {
+            return;
+        }
+
+        auto &user = this->userMap[userID];
+        user.nickname = trimmedNickname;
+        if (user.isEmpty())
+        {
+            this->userMap.erase(userID);
+        }
         this->userDataUpdated_.invoke();
     }
 

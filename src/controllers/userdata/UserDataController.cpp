@@ -133,6 +133,32 @@ void UserDataController::setUserNotes(const QString &userID,
     this->update(std::move(users), std::move(lock));
 }
 
+void UserDataController::setUserNickname(const QString &userID,
+                                         const QString &nickname)
+{
+    if (userID.isEmpty())
+    {
+        return;
+    }
+
+    std::unique_lock lock(this->usersMutex);
+    const auto trimmedNickname = nickname.trimmed();
+    const auto current = this->users.find(userID);
+    if (current == this->users.end() && trimmedNickname.isEmpty())
+    {
+        return;
+    }
+    if (current != this->users.end() &&
+        current->second.nickname == trimmedNickname)
+    {
+        return;
+    }
+
+    auto users = this->users;
+    users[userID].nickname = trimmedNickname;
+    this->update(std::move(users), std::move(lock));
+}
+
 pajlada::Signals::NoArgSignal &UserDataController::userDataUpdated()
 {
     return this->userDataUpdated_;
