@@ -253,6 +253,16 @@ EmotePtr EmoteElement::getEmote() const
     return this->emote_;
 }
 
+MessageColor EmoteElement::getTextElementColor() const
+{
+    return this->textColor_;
+}
+
+bool EmoteElement::isGigantified() const
+{
+    return this->gigantified_;
+}
+
 EmoteElement *EmoteElement::setGigantified(bool gigantified)
 {
     this->gigantified_ = gigantified;
@@ -521,6 +531,11 @@ std::vector<LayeredEmoteElement::Emote> LayeredEmoteElement::getUniqueEmotes()
     return unique;
 }
 
+MessageColor LayeredEmoteElement::getTextElementColor() const
+{
+    return this->textElementColor_;
+}
+
 QJsonObject LayeredEmoteElement::toJson() const
 {
     auto base = MessageElement::toJson();
@@ -703,7 +718,7 @@ std::unique_ptr<MessageElement> VipBadgeElement::clone() const
 FfzBadgeElement::FfzBadgeElement(const EmotePtr &data,
                                  MessageElementFlags flags_, QColor color_)
     : BadgeElement(data, flags_)
-    , color(std::move(color_))
+    , color(color_)
 {
 }
 
@@ -728,6 +743,11 @@ QJsonObject FfzBadgeElement::toJson() const
 std::string_view FfzBadgeElement::type() const
 {
     return std::remove_pointer_t<decltype(this)>::TYPE;
+}
+
+QColor FfzBadgeElement::getColor() const
+{
+    return this->color;
 }
 
 std::unique_ptr<MessageElement> FfzBadgeElement::clone() const
