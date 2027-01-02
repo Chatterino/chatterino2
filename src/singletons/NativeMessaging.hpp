@@ -7,6 +7,7 @@
 #include "common/Atomic.hpp"
 #include "util/Expected.hpp"
 
+#include <QJsonObject>
 #include <QString>
 #include <QThread>
 
@@ -25,6 +26,11 @@ ExpectedStr<void> writeManifestTo(QString directory, const QString &nmDirectory,
 /// Returns nullopt if the path is empty or relative.
 std::optional<QString> parseCustomPath(QString path);
 #endif
+
+/// Whether a `select` message asks to clear /watching: its "name" is an empty
+/// string. The extension leaves out "name" on pages without a channel, which
+/// must not clear it.
+bool shouldClearWatching(const QJsonObject &root);
 
 }  // namespace chatterino::nm::detail
 

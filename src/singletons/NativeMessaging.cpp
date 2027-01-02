@@ -5,6 +5,7 @@
 #include "singletons/NativeMessaging.hpp"
 
 #include "Application.hpp"
+#include "common/Channel.hpp"
 #include "common/Literals.hpp"
 #include "common/Modes.hpp"
 #include "common/QLogging.hpp"
@@ -257,6 +258,12 @@ std::optional<QString> parseCustomPath(QString path)
 }
 #endif
 
+bool shouldClearWatching(const QJsonObject &root)
+{
+    auto name = root["name"_L1];
+    return name.isString() && name.toString().isEmpty();
+}
+
 }  // namespace chatterino::nm::detail
 
 namespace chatterino {
@@ -460,6 +467,7 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
     bool attach = root["attach"_L1].toBool();
     bool attachFullscreen = root["attach_fullscreen"_L1].toBool();
     QString name = root["name"_L1].toString();
+    bool clearWatching = shouldClearWatching(root);
 
 #ifdef USEWINSDK
     const auto sizeObject = root["size"_L1].toObject();
@@ -497,6 +505,11 @@ void NativeMessagingServer::ReceiverThread::handleSelect(
             {
                 getApp()->getTwitch()->setWatchingChannel(channel);
             }
+        }
+        else if (clearWatching &&
+                 !getApp()->getTwitch()->getWatchingChannel().get()->isEmpty())
+        {
+            getApp()->getTwitch()->setWatchingChannel(Channel::getEmpty());
         }
 
         if (attach || attachFullscreen)

@@ -9,6 +9,7 @@
 
 #include <QDir>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
@@ -95,3 +96,17 @@ TEST(NativeMessaging, parseCustomPath)
 #    endif
 }
 #endif
+
+TEST(NativeMessaging, shouldClearWatching)
+{
+    auto parse = [](const char *json) {
+        return QJsonDocument::fromJson(json).object();
+    };
+
+    ASSERT_TRUE(shouldClearWatching(parse(R"({"name": ""})")));
+
+    // the extension leaves out "name" on pages without a channel
+    ASSERT_FALSE(shouldClearWatching(parse(R"({})")));
+    ASSERT_FALSE(shouldClearWatching(parse(R"({"name": null})")));
+    ASSERT_FALSE(shouldClearWatching(parse(R"({"name": "forsen"})")));
+}
