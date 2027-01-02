@@ -15,6 +15,7 @@
 #include "controllers/filters/FilterRecord.hpp"
 #include "controllers/highlights/HighlightBlacklistUser.hpp"
 #include "controllers/highlights/types/AnyHighlightForward.hpp"
+#include "controllers/ignores/IgnoredEmote.hpp"
 #include "controllers/ignores/IgnorePhrase.hpp"
 #include "controllers/logging/ChannelLog.hpp"
 #include "controllers/moderationactions/ModerationAction.hpp"
@@ -97,6 +98,12 @@ enum class StreamLinkPreferredQuality : std::uint8_t {
 enum class TabStyle : std::uint8_t {
     Normal,
     Compact,
+};
+
+enum class EmoteIgnoreMatch : std::uint8_t {
+    NoMatch,
+    Name,
+    Regex,
 };
 
 enum class EmoteTooltipScale : std::uint8_t {
@@ -768,6 +775,8 @@ private:
         blacklistedUsersSetting = {"/highlighting/blacklist"};
     ChatterinoSetting<std::vector<IgnorePhrase>> ignoredMessagesSetting = {
         "/ignore/phrases"};
+    ChatterinoSetting<std::vector<IgnoredEmote>> ignoredEmotesSetting = {
+        "/ignore/emotes"};
     ChatterinoSetting<std::vector<QString>> mutedChannelsSetting = {
         "/pings/muted"};
     ChatterinoSetting<std::vector<FilterRecordPtr>> filterRecordsSetting = {
@@ -814,12 +823,16 @@ public:
     SignalVector<highlights::AnyHighlight> sharedHighlights;
     SignalVector<HighlightBlacklistUser> blacklistedUsers;
     SignalVector<IgnorePhrase> ignoredMessages;
+    SignalVector<IgnoredEmote> ignoredEmotes;
     SignalVector<FilterRecordPtr> filterRecords;
     SignalVector<Nickname> nicknames;
     SignalVector<ModerationAction> moderationActions;
     SignalVector<ChannelLog> loggedChannels;
 
     bool isBlacklistedUser(const QString &username);
+    EmoteIgnoreMatch emoteIgnoreMatch(const QString &name);
+    bool isEmoteIgnored(const QString &name);
+    void setEmoteNameIgnored(const QString &name, bool ignored);
     bool isMutedChannel(const QString &channelName);
     bool toggleMutedChannel(const QString &channelName);
     std::optional<QString> matchNickname(const QString &username);
