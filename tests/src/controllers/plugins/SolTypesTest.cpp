@@ -4,8 +4,14 @@
 
 #ifdef CHATTERINO_HAVE_PLUGINS
 
-#    include "controllers/plugins/SolTypes.hpp"
+#    include "controllers/plugins/SolTypes.hpp"  // IWYU pragma: keep
 #    include "Test.hpp"
+
+#    include <QJsonArray>
+#    include <QJsonObject>
+#    include <QJsonValue>
+
+// Test conversions of types from and into Lua.
 
 namespace chatterino::lua {
 
@@ -27,6 +33,7 @@ TEST(SolTypes, QJsonValueFromLua)
             a_tbl = {123, thing = "wow", abc = 12}
         )")
                     .valid());
+    // nil/null from chatterino.json.
     state["a_light_nil"] = static_cast<void *>(nullptr);
     state["a_light_nonnil"] = reinterpret_cast<void *>(0x1234);
     std::vector<int> thing;
@@ -76,7 +83,7 @@ TEST(SolTypes, QJsonValueToLua)
 
     ASSERT_TRUE(state
                     .safe_script(R"(
-            assert(v_null == nil)
+            assert(v_null == nil) -- not a lightuserdata like chatterino.json
             assert(v_undef == nil)
             assert(v_bool_f == false)
             assert(v_bool_t == true)
@@ -121,7 +128,8 @@ TEST(SolTypes, QJsonObjectFromLua)
     ASSERT_FALSE(state.get<std::optional<QJsonObject>>("a_int").has_value());
     ASSERT_FALSE(state.get<std::optional<QJsonObject>>("a_str").has_value());
 
-    // This is a bit special, because sol_lua_check will only do a shallow check.
+    // This is a bit special, because sol_lua_check only checks the type to be a table.
+    // So even getting a std::optional<QJsonObject> out of lua will raise.
     state.set_function("special", [](const std::optional<QJsonObject> & /*o*/) {
         EXPECT_FALSE(true);
     });

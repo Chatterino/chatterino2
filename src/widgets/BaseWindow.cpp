@@ -1069,9 +1069,11 @@ void BaseWindow::updateRealSize()
     }
 
     RECT real;
-    ::GetWindowRect(*hwnd, &real);
-    this->realBounds_ = QRect(real.left, real.top, real.right - real.left,
-                              real.bottom - real.top);
+    if (::GetWindowRect(*hwnd, &real) == TRUE)
+    {
+        this->realBounds_ = QRect(real.left, real.top, real.right - real.left,
+                                  real.bottom - real.top);
+    }
 }
 #endif
 
@@ -1248,10 +1250,12 @@ bool BaseWindow::handleSIZE(MSG *msg)
             }
 
             RECT real;
-            ::GetWindowRect(msg->hwnd, &real);
-            this->realBounds_ =
-                QRect(real.left, real.top, real.right - real.left,
-                      real.bottom - real.top);
+            if (::GetWindowRect(msg->hwnd, &real) == TRUE)
+            {
+                this->realBounds_ =
+                    QRect(real.left, real.top, real.right - real.left,
+                          real.bottom - real.top);
+            }
         }
     }
     return false;
