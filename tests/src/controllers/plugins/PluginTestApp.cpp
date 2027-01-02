@@ -20,6 +20,11 @@ public:
     {
         return getApp()->getPlugins()->plugins_;
     }
+
+    static void loadPlugins()
+    {
+        getApp()->getPlugins()->loadPlugins();
+    }
 };
 
 namespace testlib {
@@ -62,6 +67,12 @@ Plugin *PluginApplication::loadPlugin(const QString &id,
     // This skips PluginController::load().
     PluginControllerAccess::openLibrariesFor(plug);
     return plug;
+}
+
+// NOLINTNEXTLINE(readability-convert-member-functions-to-static)
+void PluginApplication::loadPlugins()
+{
+    PluginControllerAccess::loadPlugins();
 }
 
 // NOLINTNEXTLINE(readability-convert-member-functions-to-static)

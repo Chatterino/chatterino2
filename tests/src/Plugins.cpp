@@ -14,6 +14,7 @@
 #    include "controllers/plugins/Plugin.hpp"
 #    include "controllers/plugins/PluginController.hpp"
 #    include "controllers/plugins/PluginPermission.hpp"
+#    include "controllers/plugins/PluginRepository.hpp"
 #    include "controllers/plugins/PluginTestApp.hpp"
 #    include "controllers/plugins/SolTypes.hpp"  // IWYU pragma: keep
 #    include "lib/Snapshot.hpp"
@@ -39,6 +40,7 @@
 using namespace chatterino;
 using chatterino::mock::MockChannel;
 using namespace std::chrono_literals;
+using namespace Qt::Literals;
 
 namespace {
 
@@ -49,7 +51,9 @@ const QString TEST_SETTINGS = R"(
     "plugins": {
         "supportEnabled": true,
         "enabledPlugins": [
-            "test"
+            "test",
+            "first-plugin",
+            "second-plugin"
         ]
     },
     "accounts": {
@@ -1810,6 +1814,713 @@ TEST_F(PluginTest, debugTraceback)
     )lua")
                    .get<std::shared_ptr<Message>>();
     ASSERT_EQ(msg->id, "who would do this");
+}
+
+namespace {
+
+const QByteArrayView REMOTE_REPO_META(R"(
+{
+  "metadata": {
+    "name": "My Plugin Store"
+  },
+  "plugins": [
+    {
+      "id": "first-plugin",
+      "download": "my-plugin",
+      "meta": {
+        "name": "My Plugin",
+        "description": "",
+        "authors": [],
+        "version": "0.1.1",
+        "license": "MIT",
+        "permissions": [],
+        "files": ["init.lua"]
+      }
+    },
+    {
+      "id": "second-plugin",
+      "download": "second",
+      "meta": {
+        "name": "Second plugin",
+        "description": "",
+        "authors": [],
+        "version": "0.2.0",
+        "license": "MIT",
+        "permissions": [],
+        "files": [
+          "init.lua",
+          "info.json"
+        ]
+      }
+    }
+  ]
+}
+)");
+
+const QByteArrayView CONTENT_FIRST_INIT_LUA(R"(plugin_name = "first")");
+const QByteArrayView CONTENT_SECOND_INIT_LUA(R"(plugin_name = "second")");
+const QByteArrayView CONTENT_SECOND_INFO_JSON(R"({
+  "name": "DO NOT USE THIS",
+  "description": "",
+  "authors": ["User"],
+  "version": "1.0.0",
+  "license": "MIT",
+  "permissions": []
+})");
+
+const QByteArrayView CONTENT_FIRST_EXISTING_INIT_LUA(
+    R"(plugin_name = "ex-first")");
+const QByteArrayView CONTENT_FIRST_EXISTING_INFO_JSON(R"({
+  "name": "My Plugin",
+  "description": "",
+  "authors": ["User"],
+  "version": "0.1.0",
+  "license": "MIT",
+  "permissions": [],
+  "remote": "https://plugins.chatterino.com"
+})");
+// To fix clangd(?) -> "
+
+}  // namespace
+
+class RemotePluginTest : public ::testing::Test
+{
+protected:
+    void SetUp() override
+    {
+        this->app = std::make_unique<MockApplication>();
+        this->app->paths_.pluginsDirectory = this->app->settingsDir.path();
+        this->remoteDir = std::make_unique<QTemporaryDir>();
+        this->initRemote();
+        this->initExisting();
+        this->app->loadPlugins();
+    }
+
+    void TearDown() override
+    {
+        this->remoteDir.reset();
+        this->app.reset();
+    }
+
+    void fetchCallback(const QUrl &url,
+                       const std::function<void(ExpectedStr<QByteArray>)> &cb)
+    {
+        auto path = url.path(QUrl::FullyEncoded);
+        path.removeFirst();  // first '/'
+        QFile f(this->remoteDir->filePath(path));
+        if (!f.open(QFile::ReadOnly))
+        {
+            cb(makeUnexpected(f.errorString()));
+            return;
+        }
+        cb(f.readAll());
+    }
+
+    std::string loadedPluginName(const QString &id) const
+    {
+        auto *plugin = this->app->getPlugins()->getPluginByID(id);
+        if (plugin)
+        {
+            return plugin->state().get_or("plugin_name",
+                                          std::string("NO-GLOBAL"));
+        }
+        return "NOT-FOUND";
+    }
+
+    std::unique_ptr<MockApplication> app;
+    std::unique_ptr<QTemporaryDir> remoteDir;
+
+private:
+    static void writeFile(const QString &path, QByteArrayView data)
+    {
+        QFile f(path);
+        if (!f.open(QFile::WriteOnly))
+        {
+            return;
+        }
+        f.write(data.data(), data.size());
+    }
+
+    void initRemote()
+    {
+        QDir dir(this->remoteDir->path());
+        dir.mkdir("my-plugin");
+        dir.mkdir("second");
+        writeFile(dir.filePath("my-plugin/init.lua"), CONTENT_FIRST_INIT_LUA);
+        writeFile(dir.filePath("second/init.lua"), CONTENT_SECOND_INIT_LUA);
+        writeFile(dir.filePath("second/info.json"), CONTENT_SECOND_INFO_JSON);
+    }
+
+    void initExisting()
+    {
+        QDir dir(this->app->getPaths().pluginsDirectory);
+        dir.mkdir("first-plugin");
+        dir.mkdir("first-plugin/data");
+        writeFile(dir.filePath("first-plugin/init.lua"),
+                  CONTENT_FIRST_EXISTING_INIT_LUA);
+        writeFile(dir.filePath("first-plugin/info.json"),
+                  CONTENT_FIRST_EXISTING_INFO_JSON);
+        writeFile(dir.filePath("first-plugin/data/file.txt"), "a file");
+    }
+};
+
+TEST_F(RemotePluginTest, install)
+{
+    ASSERT_EQ(this->loadedPluginName("second-plugin"), "NOT-FOUND");
+
+    PluginRepository repo("https://plugins.chatterino.com");
+    auto res = repo.loadFromJson(
+        QJsonDocument::fromJson(REMOTE_REPO_META.toByteArray()).object());
+    ASSERT_TRUE(res.has_value());
+
+    auto secondRemote = repo.getPluginByID(u"second-plugin");
+    ASSERT_NE(secondRemote, nullptr);
+
+    std::optional<ExpectedStr<void>> onDoneResult;
+    getApp()->getPlugins()->download({
+        .remotePlugin = secondRemote,
+        .onExistingOverwrite =
+            [] {
+                EXPECT_FALSE(true);
+                return false;
+            },
+        .onDone =
+            [&](auto res) {
+                onDoneResult = std::move(res);
+            },
+        .fetchFile =
+            [&](auto &&...args) {
+                return this->fetchCallback(
+                    std::forward<decltype(args)>(args)...);
+            },
+        .update = false,
+    });
+
+    ASSERT_EQ(onDoneResult, ExpectedStr<void>{});
+    ASSERT_EQ(this->loadedPluginName("second-plugin"), "second");
+    auto *second = getApp()->getPlugins()->getPluginByID("second-plugin");
+    ASSERT_NE(second, nullptr);
+    ASSERT_EQ(second->meta.name, "Second plugin");  // Not "DO NOT USE THIS".
+
+    // Even after reloading.
+    this->app->loadPlugins();
+    second = getApp()->getPlugins()->getPluginByID("second-plugin");
+    ASSERT_NE(second, nullptr);
+    ASSERT_EQ(second->meta.name, "Second plugin");
+}
+
+TEST_F(RemotePluginTest, reinstall)
+{
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+
+    PluginRepository repo("https://plugins.chatterino.com");
+    auto res = repo.loadFromJson(
+        QJsonDocument::fromJson(REMOTE_REPO_META.toByteArray()).object());
+    ASSERT_TRUE(res.has_value());
+
+    auto firstRemote = repo.getPluginByID(u"first-plugin");
+    ASSERT_NE(firstRemote, nullptr);
+
+    bool overwriteCalled = false;
+    getApp()->getPlugins()->download({
+        .remotePlugin = firstRemote,
+        .onExistingOverwrite =
+            [&] {
+                overwriteCalled = true;
+                return false;  // Don't install it.
+            },
+        .onDone =
+            [&](auto &&...) {
+                EXPECT_FALSE(true);
+            },
+        .fetchFile =
+            [&](auto &&...) {
+                EXPECT_FALSE(true);
+            },
+        .update = false,
+    });
+    ASSERT_TRUE(overwriteCalled);
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+
+    overwriteCalled = false;
+    std::optional<ExpectedStr<void>> onDoneResult;
+    getApp()->getPlugins()->download({
+        .remotePlugin = firstRemote,
+        .onExistingOverwrite =
+            [&] {
+                overwriteCalled = true;
+                return true;  // Yes, overwrite it.
+            },
+        .onDone =
+            [&](auto res) {
+                onDoneResult = std::move(res);
+            },
+        .fetchFile =
+            [&](auto &&...args) {
+                return this->fetchCallback(
+                    std::forward<decltype(args)>(args)...);
+            },
+        .update = false,
+    });
+
+    ASSERT_TRUE(overwriteCalled);
+    ASSERT_EQ(onDoneResult, ExpectedStr<void>{});
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "first");
+}
+
+TEST_F(RemotePluginTest, update)
+{
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+
+    PluginRepository repo("https://plugins.chatterino.com");
+    auto res = repo.loadFromJson(
+        QJsonDocument::fromJson(REMOTE_REPO_META.toByteArray()).object());
+    ASSERT_TRUE(res.has_value());
+
+    auto firstRemote = repo.getPluginByID(u"first-plugin");
+    ASSERT_NE(firstRemote, nullptr);
+    auto secondRemote = repo.getPluginByID(u"second-plugin");
+    ASSERT_NE(secondRemote, nullptr);
+
+    std::optional<ExpectedStr<void>> onDoneResult;
+    getApp()->getPlugins()->download({
+        .remotePlugin = firstRemote,
+        .onExistingOverwrite =
+            [] {
+                EXPECT_FALSE(true);
+                return false;
+            },
+        .onDone =
+            [&](auto res) {
+                onDoneResult = std::move(res);
+            },
+        .fetchFile =
+            [&](auto &&...args) {
+                return this->fetchCallback(
+                    std::forward<decltype(args)>(args)...);
+            },
+        .update = true,
+    });
+
+    ASSERT_EQ(onDoneResult, ExpectedStr<void>{});
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "first");
+
+    // Now try updating the second plugin (not added locally).
+    ASSERT_EQ(this->loadedPluginName("second-plugin"), "NOT-FOUND");
+    onDoneResult.reset();
+    getApp()->getPlugins()->download({
+        .remotePlugin = secondRemote,
+        .onExistingOverwrite =
+            [] {
+                EXPECT_FALSE(true);
+                return false;
+            },
+        .onDone =
+            [&](auto res) {
+                onDoneResult = std::move(res);
+            },
+        .fetchFile =
+            [&](auto &&...) {
+                EXPECT_FALSE(true);
+            },
+        .update = true,
+    });
+
+    ASSERT_EQ(onDoneResult, makeUnexpected(u"Plugin does not exist."_s));
+    ASSERT_EQ(this->loadedPluginName("second-plugin"), "NOT-FOUND");
+}
+
+TEST_F(RemotePluginTest, updateUnrelated)
+{
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+
+    // We're using a different URL here. Plugins with different URLs are unrelated.
+    PluginRepository repo("https://plugins2.chatterino.com");
+    auto res = repo.loadFromJson(
+        QJsonDocument::fromJson(REMOTE_REPO_META.toByteArray()).object());
+    ASSERT_TRUE(res.has_value());
+
+    auto firstRemote = repo.getPluginByID(u"first-plugin");
+    ASSERT_NE(firstRemote, nullptr);
+
+    std::optional<ExpectedStr<void>> onDoneResult;
+    getApp()->getPlugins()->download({
+        .remotePlugin = firstRemote,
+        .onExistingOverwrite =
+            [] {
+                EXPECT_FALSE(true);
+                return false;
+            },
+        .onDone =
+            [&](auto res) {
+                onDoneResult = std::move(res);
+            },
+        .fetchFile =
+            [&](auto &&...) {
+                EXPECT_FALSE(true);
+            },
+        .update = true,
+    });
+
+    ASSERT_TRUE(onDoneResult.has_value());
+    ASSERT_FALSE(onDoneResult->has_value());
+    ASSERT_TRUE(onDoneResult->error().startsWith(
+        u"Plugin was installed from a different source: "));
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+}
+
+TEST_F(RemotePluginTest, removeKeepData)
+{
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+    QDir dir(this->app->getPaths().pluginsDirectory);
+
+    ASSERT_TRUE(dir.exists("first-plugin"));
+    ASSERT_TRUE(dir.exists("first-plugin/init.lua"));
+    ASSERT_TRUE(dir.exists("first-plugin/info.json"));
+    ASSERT_TRUE(dir.exists("first-plugin/data/file.txt"));
+    ASSERT_TRUE(PluginController::isPluginEnabled("first-plugin"));
+
+    auto res = getApp()->getPlugins()->removePlugin("first-plugin",
+                                                    {
+                                                        .eraseData = false,
+                                                        .disable = false,
+                                                    });
+    ASSERT_TRUE(res.has_value());
+
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "NOT-FOUND");
+
+    ASSERT_TRUE(dir.exists("first-plugin"));
+    ASSERT_FALSE(dir.exists("first-plugin/init.lua"));
+    ASSERT_FALSE(dir.exists("first-plugin/info.json"));
+    ASSERT_TRUE(dir.exists("first-plugin/data/file.txt"));
+    ASSERT_TRUE(PluginController::isPluginEnabled("first-plugin"));
+}
+
+TEST_F(RemotePluginTest, removeEraseData)
+{
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+    QDir dir(this->app->getPaths().pluginsDirectory);
+
+    ASSERT_TRUE(dir.exists("first-plugin"));
+    ASSERT_TRUE(dir.exists("first-plugin/init.lua"));
+    ASSERT_TRUE(dir.exists("first-plugin/info.json"));
+    ASSERT_TRUE(dir.exists("first-plugin/data/file.txt"));
+    ASSERT_TRUE(PluginController::isPluginEnabled("first-plugin"));
+
+    auto res = getApp()->getPlugins()->removePlugin("first-plugin",
+                                                    {
+                                                        .eraseData = true,
+                                                        .disable = false,
+                                                    });
+    ASSERT_TRUE(res.has_value());
+
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "NOT-FOUND");
+
+    ASSERT_FALSE(dir.exists("first-plugin"));
+    ASSERT_FALSE(dir.exists("first-plugin/init.lua"));
+    ASSERT_FALSE(dir.exists("first-plugin/info.json"));
+    ASSERT_FALSE(dir.exists("first-plugin/data/file.txt"));
+    ASSERT_TRUE(PluginController::isPluginEnabled("first-plugin"));
+}
+
+TEST_F(RemotePluginTest, removeDisable)
+{
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+    QDir dir(this->app->getPaths().pluginsDirectory);
+
+    ASSERT_TRUE(dir.exists("first-plugin"));
+    ASSERT_TRUE(dir.exists("first-plugin/init.lua"));
+    ASSERT_TRUE(dir.exists("first-plugin/info.json"));
+    ASSERT_TRUE(dir.exists("first-plugin/data/file.txt"));
+    ASSERT_TRUE(PluginController::isPluginEnabled("first-plugin"));
+
+    auto res = getApp()->getPlugins()->removePlugin("first-plugin",
+                                                    {
+                                                        .eraseData = true,
+                                                        .disable = true,
+                                                    });
+    ASSERT_TRUE(res.has_value());
+
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "NOT-FOUND");
+
+    ASSERT_FALSE(dir.exists("first-plugin"));
+    ASSERT_FALSE(dir.exists("first-plugin/init.lua"));
+    ASSERT_FALSE(dir.exists("first-plugin/info.json"));
+    ASSERT_FALSE(dir.exists("first-plugin/data/file.txt"));
+    ASSERT_FALSE(PluginController::isPluginEnabled("first-plugin"));
+}
+
+TEST_F(RemotePluginTest, removeCommands)
+{
+    QDir dir(this->app->getPaths().pluginsDirectory);
+    QFile initFile(dir.filePath("first-plugin/init.lua"));
+    ASSERT_TRUE(initFile.open(QFile::WriteOnly | QFile::Truncate));
+    initFile.write(R"(
+        plugin_name = "cmd-first"
+        c2.register_command("/remote-cmd", function(ctx) end)
+    )");
+    initFile.close();
+
+    this->app->loadPlugins();
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "cmd-first");
+    ASSERT_EQ(this->app->getCommands()->pluginCommands(),
+              QStringList{"/remote-cmd"});
+
+    auto res = getApp()->getPlugins()->removePlugin("first-plugin",
+                                                    {
+                                                        .eraseData = false,
+                                                        .disable = false,
+                                                    });
+    ASSERT_TRUE(res.has_value());
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "NOT-FOUND");
+    ASSERT_TRUE(this->app->getCommands()->pluginCommands().isEmpty());
+}
+
+TEST_F(RemotePluginTest, downloadMissingFiles)
+{
+    ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+
+    const auto makeRepo = [](QByteArrayView filesJson) {
+        QByteArray payload = R"({
+            "metadata": { "name": "My Plugin Store" },
+            "plugins": [{
+                "id": "first-plugin",
+                "download": "my-plugin",
+                "meta": {
+                    "name": "My Plugin",
+                    "description": "",
+                    "authors": [],
+                    "version": "0.1.1",
+                    "license": "MIT",
+                    "permissions": [],
+                    "files": )";
+        payload += filesJson;
+        payload += R"(
+                }
+            }]
+        })";
+        auto json = QJsonDocument::fromJson(payload).object();
+        auto repo = std::make_shared<PluginRepository>(
+            u"https://plugins.chatterino.com"_s);
+        EXPECT_TRUE(repo->loadFromJson(json).has_value());
+        return repo;
+    };
+
+    for (const QByteArrayView filesJson : {
+             QByteArrayView("[]"),
+             QByteArrayView(R"(["info.json"])"),
+         })
+    {
+        auto repo = makeRepo(filesJson);
+        auto firstRemote = repo->getPluginByID(u"first-plugin");
+        ASSERT_NE(firstRemote, nullptr);
+
+        std::optional<ExpectedStr<void>> onDoneResult;
+        getApp()->getPlugins()->download({
+            .remotePlugin = firstRemote,
+            .onExistingOverwrite =
+                [] {
+                    EXPECT_FALSE(true);
+                    return false;
+                },
+            .onDone =
+                [&](auto res) {
+                    onDoneResult = std::move(res);
+                },
+            .fetchFile =
+                [&](auto &&...) {
+                    EXPECT_FALSE(true);
+                },
+            .update = true,
+        });
+
+        ASSERT_EQ(onDoneResult, makeUnexpected(u"No files to download"_s));
+        ASSERT_EQ(this->loadedPluginName("first-plugin"), "ex-first");
+    }
+}
+
+TEST_F(RemotePluginTest, downloadDeduplicateNormalize)
+{
+    ASSERT_EQ(this->loadedPluginName("second-plugin"), "NOT-FOUND");
+
+    auto json = QJsonDocument::fromJson(R"({
+        "metadata": { "name": "My Plugin Store" },
+        "plugins": [{
+            "id": "second-plugin",
+            "download": "second",
+            "meta": {
+                "name": "Second plugin",
+                "description": "",
+                "authors": [],
+                "version": "0.2.0",
+                "license": "MIT",
+                "permissions": [],
+                "files": ["init.lua", "./init.lua", "./info.json"]
+            }
+        }]
+    })")
+                    .object();
+
+    auto repo =
+        std::make_shared<PluginRepository>(u"https://plugins.chatterino.com"_s);
+    ASSERT_TRUE(repo->loadFromJson(json).has_value());
+
+    auto secondRemote = repo->getPluginByID(u"second-plugin");
+    ASSERT_NE(secondRemote, nullptr);
+
+    std::vector<QUrl> fetchedUrls;
+    std::optional<ExpectedStr<void>> onDoneResult;
+    getApp()->getPlugins()->download({
+        .remotePlugin = secondRemote,
+        .onExistingOverwrite =
+            [] {
+                EXPECT_FALSE(true);
+                return false;
+            },
+        .onDone =
+            [&](auto res) {
+                onDoneResult = std::move(res);
+            },
+        .fetchFile =
+            [&](const QUrl &url,
+                const std::function<void(ExpectedStr<QByteArray>)> &cb) {
+                fetchedUrls.push_back(url);
+                this->fetchCallback(url, cb);
+            },
+        .update = false,
+    });
+
+    ASSERT_EQ(onDoneResult, ExpectedStr<void>{});
+    ASSERT_EQ(fetchedUrls.size(), 1UZ);
+    ASSERT_EQ(fetchedUrls[0].path(), u"/second/init.lua");
+    ASSERT_EQ(this->loadedPluginName("second-plugin"), "second");
+    auto *second = getApp()->getPlugins()->getPluginByID("second-plugin");
+    ASSERT_NE(second, nullptr);
+    ASSERT_EQ(second->meta.name, u"Second plugin");
+}
+
+TEST_F(RemotePluginTest, metaRoundTrip)
+{
+    auto obj = QJsonDocument::fromJson(R"({
+        "name": "Private Plugin",
+        "description": "Desc",
+        "authors": ["User"],
+        "version": "1.2.3",
+        "license": "MIT",
+        "permissions": [{"type": "Network"}],
+        "files": ["init.lua", "lib/helper.lua"],
+        "remote": "https://plugins.chatterino.com",
+        "private": {
+            "foo": "bar",
+            "count": 42
+        }
+    })")
+                   .object();
+
+    PluginMeta meta(obj);
+    ASSERT_TRUE(meta.isValid());
+    ASSERT_EQ(meta.files.size(), 2UZ);
+    ASSERT_EQ(meta.privateFields["foo"_L1].toString(), u"bar");
+    ASSERT_EQ(meta.privateFields["count"_L1].toInt(), 42);
+
+    auto serialized = meta.toJson();
+    ASSERT_FALSE(serialized.contains("files"_L1));
+    ASSERT_EQ(serialized["remote"_L1].toString(),
+              u"https://plugins.chatterino.com");
+    ASSERT_EQ(serialized["private"_L1].toObject()["foo"_L1].toString(), u"bar");
+    ASSERT_EQ(serialized["private"_L1].toObject()["count"_L1].toInt(), 42);
+
+    PluginMeta reparsed(serialized);
+    ASSERT_TRUE(reparsed.isValid());
+    ASSERT_EQ(reparsed.privateFields, meta.privateFields);
+    ASSERT_TRUE(reparsed.files.empty());
+
+    auto badObj = obj;
+    badObj["private"_L1] = "not-an-object"_L1;
+    PluginMeta badMeta(badObj);
+    ASSERT_FALSE(badMeta.isValid());
+    ASSERT_EQ(badMeta.errors.size(), 1UZ);
+    ASSERT_TRUE(badMeta.errors[0].contains(u"private"));
+}
+
+TEST_F(RemotePluginTest, repositoryLoadFromJson)
+{
+    {
+        PluginRepository repo(u"https://plugins.chatterino.com"_s);
+        ASSERT_FALSE(repo.loadFromJson({}).has_value());
+    }
+    {
+        auto obj = QJsonDocument::fromJson(R"({
+            "metadata": { "name": "" },
+            "plugins": []
+        })")
+                       .object();
+        PluginRepository repo(u"https://plugins.chatterino.com"_s);
+        ASSERT_FALSE(repo.loadFromJson(obj).has_value());
+    }
+    {
+        auto obj = QJsonDocument::fromJson(R"({
+            "metadata": { "name": "Store" }
+        })")
+                       .object();
+        PluginRepository repo(u"https://plugins.chatterino.com"_s);
+        ASSERT_FALSE(repo.loadFromJson(obj).has_value());
+    }
+    {
+        auto obj = QJsonDocument::fromJson(R"({
+            "metadata": { "name": "Store" },
+            "plugins": "invalid"
+        })")
+                       .object();
+        PluginRepository repo(u"https://plugins.chatterino.com"_s);
+        ASSERT_FALSE(repo.loadFromJson(obj).has_value());
+    }
+    {
+        auto obj = QJsonDocument::fromJson(R"({
+            "metadata": { "name": "Store" },
+            "plugins": [
+                {
+                    "id": "1bad",
+                    "meta": {
+                        "name": "Bad ID",
+                        "description": "",
+                        "authors": [],
+                        "version": "0.1.0",
+                        "license": "MIT"
+                    }
+                },
+                {
+                    "id": "bad-meta",
+                    "meta": {}
+                },
+                {
+                    "id": "a",
+                    "meta": {
+                        "name": "Single Char",
+                        "description": "",
+                        "authors": [],
+                        "version": "0.1.0",
+                        "license": "MIT",
+                        "files": ["init.lua"]
+                    }
+                }
+            ]
+        })")
+                       .object();
+        auto repo = std::make_shared<PluginRepository>(
+            u"https://plugins.chatterino.com/x/../y/"_s);
+        ASSERT_TRUE(repo->loadFromJson(obj).has_value());
+        ASSERT_FALSE(repo->getWarnings().isEmpty());
+        ASSERT_EQ(repo->getPlugins().size(), 1UZ);
+
+        auto plug = repo->getPluginByID(u"a");
+        ASSERT_NE(plug, nullptr);
+        ASSERT_EQ(plug->meta.remoteBaseURL,
+                  u"https://plugins.chatterino.com/y");
+        ASSERT_EQ(plug->downloadURL,
+                  QUrl(u"https://plugins.chatterino.com/x/../y/a"_s));
+        ASSERT_FALSE(plug->repository.expired());
+    }
 }
 
 #endif
