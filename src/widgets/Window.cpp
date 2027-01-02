@@ -54,6 +54,10 @@
 #include <QStandardItemModel>
 #include <QVBoxLayout>
 
+#ifdef Q_OS_WIN
+#    include <dwmapi.h>
+#endif
+
 namespace chatterino {
 
 Window::Window(WindowType type, QWidget *parent)
@@ -80,12 +84,6 @@ Window::Window(WindowType type, QWidget *parent)
     if (type == WindowType::Main)
     {
         this->resize(int(600 * this->scale()), int(500 * this->scale()));
-#ifdef Q_OS_LINUX
-        if (this->theme->window.background.alpha() != 255)
-        {
-            this->setAttribute(Qt::WA_TranslucentBackground);
-        }
-#endif
     }
     else
     {
@@ -111,6 +109,8 @@ Window::Window(WindowType type, QWidget *parent)
             },
             this->signalHolder_);
     }
+
+    this->updateWindowTransparency();
 }
 
 WindowType Window::getType()
@@ -299,10 +299,30 @@ void Window::updateStreamerModeIcon()
 #endif
 }
 
+#ifdef CHATTERINO_SUPPORTS_WINDOW_TRANSPARENCY
+void Window::updateWindowTransparency()
+{
+    if (this->type_ == WindowType::Main)
+    {
+        if (this->theme->window.background.alpha() != 255)
+        {
+            this->setAttribute(Qt::WA_TranslucentBackground);
+            // FIXME: how to propagate this?
+            this->setWindowFlag(Qt::MacWindowToolBarButtonHint);
+            // FIXME: Enable layered window.
+        }
+    }
+}
+#endif
+
 void Window::themeChangedEvent()
 {
     this->updateStreamerModeIcon();
     BaseWindow::themeChangedEvent();
+
+#ifdef CHATTERINO_SUPPORTS_WINDOW_TRANSPARENCY
+    this->updateWindowTransparency();
+#endif
 }
 
 void Window::addDebugStuff(HotkeyController::HotkeyMap &actions)
