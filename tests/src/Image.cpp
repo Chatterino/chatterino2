@@ -7,15 +7,30 @@
 #include "controllers/emotes/EmoteController.hpp"
 #include "mocks/BaseApplication.hpp"
 #include "singletons/helper/GifTimer.hpp"
+#include "singletons/WindowManager.hpp"
 #include "Test.hpp"
 
+#include <QApplication>
+#include <QBuffer>
 #include <QColor>
+#include <QElapsedTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QImage>
+#include <QImageReader>
+#include <QTemporaryFile>
+#include <QThread>
+#include <QTimer>
+#include <QUrl>
+
+#include <chrono>
 
 using namespace chatterino;
+using namespace std::chrono_literals;
 
 namespace {
 
-class ImageApplication : public mock::BaseApplication
+class MockApplication : public mock::BaseApplication
 {
 public:
     EmoteController *getEmotes() override
@@ -26,6 +41,53 @@ public:
     EmoteController emotes;
 };
 
+class ImageApplication : public MockApplication
+{
+public:
+    WindowManager *getWindows() override
+    {
+        return &this->windows;
+    }
+
+    WindowManager windows{this->getArgs(), this->getPaths(), this->settings,
+                          this->theme, this->fonts};
+};
+
+QByteArray readImage(const QString &path)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly))
+    {
+        ADD_FAILURE() << "Couldn't open " << path.toStdString();
+        return {};
+    }
+    return file.readAll();
+}
+
+bool hasColor(const detail::Frames &frames, QColor color)
+{
+    auto pixmap = frames.current();
+    return pixmap && pixmap->toImage().pixelColor(0, 0) == color;
+}
+
+// Advance until the expected frame appears or the timeout expires.
+bool advanceTo(detail::Frames &frames, GIFTimer &timer, QColor color)
+{
+    QElapsedTimer elapsed;
+    elapsed.start();
+    while (elapsed.elapsed() < 5000)
+    {
+        frames.onPaint(std::chrono::steady_clock::now());
+        timer.signal.invoke();
+        if (hasColor(frames, color))
+        {
+            return true;
+        }
+        QThread::msleep(GIF_FRAME_LENGTH);
+    }
+    return false;
+}
+
 QPixmap makePixmap(QSize size, Qt::GlobalColor color)
 {
     QPixmap pixmap(size);
@@ -33,13 +95,279 @@ QPixmap makePixmap(QSize size, Qt::GlobalColor color)
     return pixmap;
 }
 
-bool hasColor(const detail::Frames &frames, QColor color)
+}  // namespace
+
+TEST(Image, DynamicFramesCache)
 {
-    const auto pixmap = frames.current();
-    return pixmap && pixmap->toImage().pixelColor(0, 0) == color;
+    // Images using dynamic frames share a cache separate from other images.
+    MockApplication app;
+    const Url url{QStringLiteral("https://example.invalid/image.webp")};
+    auto image = Image::fromUrlWithDynamicFrames(url);
+    EXPECT_EQ(image, Image::fromUrlWithDynamicFrames(url));
+    EXPECT_NE(image, Image::fromUrl(url));
 }
 
-}  // namespace
+TEST(Image, DynamicFramesLoopAndKeepSize)
+{
+    // A GIF with the loop extension returns to the first frame.
+    MockApplication app;
+    detail::Frames frames(readImage(":/loop.gif"));
+    ASSERT_FALSE(frames.empty());
+    ASSERT_TRUE(frames.animated());
+    ASSERT_TRUE(hasColor(frames, Qt::red));
+    auto &timer = *app.emotes.getGIFTimer();
+    ASSERT_TRUE(advanceTo(frames, timer, Qt::blue));
+    // The size is still available after advancing past the first frame.
+    EXPECT_EQ(frames.frameSize(), QSize(32, 32));
+    EXPECT_TRUE(advanceTo(frames, timer, Qt::red));
+}
+
+TEST(Image, DynamicFramesRespectFiniteLoopCount)
+{
+    // A GIF with no loop extension stops on its last frame.
+    MockApplication app;
+    detail::Frames frames(readImage(":/once.gif"));
+    auto &timer = *app.emotes.getGIFTimer();
+    ASSERT_TRUE(advanceTo(frames, timer, Qt::blue));
+    // Wait past the last frame's 60 ms duration.
+    QThread::msleep(80);
+    frames.onPaint(std::chrono::steady_clock::now());
+    timer.signal.invoke();
+    frames.onPaint(std::chrono::steady_clock::now());
+    timer.signal.invoke();
+    EXPECT_TRUE(hasColor(frames, Qt::blue));
+}
+
+TEST(Image, DynamicFramesNeedSharedTimerTicks)
+{
+    // Dynamic frames do not advance without ticks from Chatterino's GIF timer.
+    MockApplication app;
+    detail::Frames frames(readImage(":/loop.gif"));
+    frames.onPaint(std::chrono::steady_clock::now());
+    QEventLoop loop;
+    QTimer::singleShot(100ms, &loop, &QEventLoop::quit);
+    loop.exec();
+    EXPECT_TRUE(hasColor(frames, Qt::red));
+}
+
+TEST(Image, DynamicFramesPauseOffScreenAndResume)
+{
+    // Dynamic frames pause when they have not been painted for over 100 ms.
+    MockApplication app;
+    detail::Frames frames(readImage(":/loop.gif"));
+    auto &timer = *app.emotes.getGIFTimer();
+    ASSERT_TRUE(advanceTo(frames, timer, Qt::blue));
+    QThread::msleep(150);
+    timer.signal.invoke();
+    EXPECT_TRUE(hasColor(frames, Qt::blue));
+    // Painting the image again allows playback to resume.
+    EXPECT_TRUE(advanceTo(frames, timer, Qt::red));
+}
+
+TEST(Image, DynamicFramesClearAndDestructionDisconnect)
+{
+    // Dynamic frames can be cleared and destroyed safely, and timer ticks after
+    // destruction are safe.
+    MockApplication app;
+    auto &timer = *app.emotes.getGIFTimer();
+    {
+        detail::Frames frames(readImage(":/loop.gif"));
+        frames.onPaint(std::chrono::steady_clock::now());
+        frames.clear();
+        EXPECT_TRUE(frames.empty());
+        EXPECT_FALSE(frames.animated());
+        EXPECT_FALSE(frames.frameSize());
+        EXPECT_FALSE(frames.current());
+        timer.signal.invoke();
+        frames.clear();
+    }
+    {
+        detail::Frames frames(readImage(":/loop.gif"));
+        frames.onPaint(std::chrono::steady_clock::now());
+    }
+    timer.signal.invoke();
+}
+
+TEST(Image, InvalidDynamicFrames)
+{
+    // Invalid image data leaves the frames empty.
+    MockApplication app;
+    detail::Frames frames(QByteArrayLiteral("not an image"));
+    EXPECT_TRUE(frames.empty());
+    EXPECT_FALSE(frames.animated());
+    EXPECT_FALSE(frames.current());
+}
+
+TEST(Image, DynamicFramesPreserveTransparency)
+{
+    // Transparency survives decoding.
+    MockApplication app;
+    detail::Frames frames(readImage(":/transparent.gif"));
+    ASSERT_FALSE(frames.empty());
+    EXPECT_FALSE(frames.animated());
+    const auto pixmap = frames.current().value_or(QPixmap{});
+    ASSERT_FALSE(pixmap.isNull());
+    EXPECT_EQ(pixmap.toImage().pixelColor(0, 0).alpha(), 0);
+}
+
+TEST(Image, DynamicFramesExpirationAndReload)
+{
+    // Dynamically decoded images can be loaded again after their frames expire.
+    ImageApplication app;
+    QTemporaryFile file;
+    ASSERT_TRUE(file.open());
+    const auto data = readImage(":/once.gif");
+    ASSERT_EQ(file.write(data), data.size());
+    file.close();
+
+    auto image = Image::fromUrlWithDynamicFrames(
+        Url{QUrl::fromLocalFile(file.fileName()).toString()});
+    const auto load = [&] {
+        image->load();
+        QElapsedTimer timeout;
+        timeout.start();
+        while (!image->loaded() && !image->isEmpty() &&
+               timeout.elapsed() < 5000)
+        {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            QThread::msleep(1);
+        }
+    };
+    load();
+    ASSERT_TRUE(image->loaded());
+    ASSERT_TRUE(image->animated());
+    ImageExpirationPool::instance().freeAll();
+    ASSERT_FALSE(image->loaded());
+    load();
+    ASSERT_TRUE(image->loaded());
+    ASSERT_TRUE(image->animated());
+
+    // Reloading starts at the first frame
+    const auto pixmap = image->pixmapOrLoad().value_or(QPixmap{});
+    ASSERT_FALSE(pixmap.isNull());
+    EXPECT_EQ(pixmap.toImage().pixelColor(0, 0), QColor(Qt::red));
+    QCoreApplication::processEvents();
+}
+
+TEST(Image, DynamicFramesUseAnimationSettings)
+{
+    ImageApplication app;
+    ASSERT_EQ(QApplication::activeWindow(), nullptr);
+    const bool originalAnimate = app.settings.animateEmotes;
+    const bool originalFocus = app.settings.animationsWhenFocused;
+    app.settings.animateEmotes = true;
+    app.settings.animationsWhenFocused = true;
+    detail::Frames frames(readImage(":/once.gif"));
+    auto *timer = app.emotes.getGIFTimer();
+    timer->initialize();
+    // Keep the image visible while testing the animation settings
+    QTimer paintTimer;
+    QObject::connect(&paintTimer, &QTimer::timeout, &paintTimer, [&frames] {
+        frames.onPaint(std::chrono::steady_clock::now());
+    });
+    paintTimer.start(GIF_FRAME_LENGTH);
+    frames.onPaint(std::chrono::steady_clock::now());
+    const auto wait = [] {
+        QEventLoop loop;
+        QTimer::singleShot(100ms, &loop, &QEventLoop::quit);
+        loop.exec();
+    };
+    wait();
+    // animationsWhenFocused prevents playback when there is no focused window
+    // or overlay.
+    EXPECT_TRUE(hasColor(frames, Qt::red));
+    timer->registerOpenOverlayWindow();
+    app.settings.animateEmotes = false;
+    wait();
+    // An overlay does not allow playback when animateEmotes is disabled.
+    EXPECT_TRUE(hasColor(frames, Qt::red));
+    app.settings.animateEmotes = true;
+    wait();
+    // An overlay allows playback when animateEmotes is enabled.
+    EXPECT_TRUE(hasColor(frames, Qt::blue));
+    timer->unregisterOpenOverlayWindow();
+    app.settings.animateEmotes = originalAnimate;
+    app.settings.animationsWhenFocused = originalFocus;
+}
+
+TEST(Image, DynamicFramesAdvanceThroughShortFrames)
+{
+    // Playback progresses through frames shorter than the timer tick.
+    if (!QImageReader::supportedImageFormats().contains(
+            QByteArrayLiteral("webp")))
+    {
+        GTEST_SKIP() << "Qt WebP plugin is unavailable";
+    }
+    MockApplication app;
+    detail::Frames frames(readImage(":/short-frames.webp"));
+    ASSERT_FALSE(frames.empty());
+    ASSERT_TRUE(frames.animated());
+    ASSERT_TRUE(hasColor(frames, Qt::red));
+    EXPECT_TRUE(advanceTo(frames, *app.emotes.getGIFTimer(), Qt::green));
+}
+
+TEST(Image, DynamicFramesLoadBeyondCombinedFrameMemoryLimit)
+{
+    // Dynamic decoding can play GIFs whose combined decoded frames exceed the memory limit,
+    // provided that each decoded frame and the file itself are within their limits.
+    ImageApplication app;
+    // Six 1024x1024 canvases occupy 24 MiB when every frame is cached.
+    auto data = readImage(":/large-canvas.gif");
+
+    QBuffer buffer(&data);
+    QImageReader reader(&buffer, "gif");
+    ASSERT_EQ(reader.size(), QSize(1024, 1024));
+    ASSERT_EQ(reader.imageCount(), 6);
+    ASSERT_LT(data.size(), Image::maxBytesRam);
+    ASSERT_LT(1024 * 1024 * 4, Image::maxBytesRam);
+    ASSERT_GT(1024 * 1024 * 4 * 6, Image::maxBytesRam);
+
+    QTemporaryFile file;
+    ASSERT_TRUE(file.open());
+    ASSERT_EQ(file.write(data), data.size());
+    file.close();
+    const Url url{QUrl::fromLocalFile(file.fileName()).toString()};
+    auto cachedImage = Image::fromUrl(url);
+    auto dynamicImage = Image::fromUrlWithDynamicFrames(url);
+    const auto load = [](const ImagePtr &image) {
+        image->load();
+        QElapsedTimer timeout;
+        timeout.start();
+        while (!image->loaded() && !image->isEmpty() &&
+               timeout.elapsed() < 5000)
+        {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            QThread::msleep(1);
+        }
+    };
+    load(cachedImage);
+    // Decoding every frame at once exceeds the memory limit.
+    EXPECT_TRUE(cachedImage->isEmpty());
+    EXPECT_FALSE(cachedImage->loaded());
+    load(dynamicImage);
+    // Decoding one frame at a time stays within the limit.
+    ASSERT_TRUE(dynamicImage->loaded());
+    EXPECT_TRUE(dynamicImage->animated());
+    EXPECT_EQ(dynamicImage->size(), QSizeF(1024, 1024));
+    QCoreApplication::processEvents();
+}
+
+TEST(Image, ZeroDelayWebpAdvancesOnNextTick)
+{
+    // Frames with no delay advance to the next frame when the timer ticks.
+    if (!QImageReader::supportedImageFormats().contains(
+            QByteArrayLiteral("webp")))
+    {
+        GTEST_SKIP() << "Qt WebP plugin is unavailable";
+    }
+    MockApplication app;
+    detail::Frames frames(readImage(":/zero-delay.webp"));
+    ASSERT_TRUE(hasColor(frames, Qt::red));
+    ASSERT_TRUE(frames.animated());
+    frames.onPaint(std::chrono::steady_clock::now());
+    app.emotes.getGIFTimer()->signal.invoke();
+    EXPECT_TRUE(hasColor(frames, Qt::blue));
+}
 
 TEST(Image, EmptyCachedFrames)
 {
