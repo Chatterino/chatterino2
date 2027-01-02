@@ -976,8 +976,11 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
             this->update();
         }
 
-        /// Increment for the line at the bottom
-        y += static_cast<int>(2 * ctx.scale);
+        if (this->showLine_)
+        {
+            /// Increment for the line at the bottom
+            y += static_cast<int>(2 * ctx.scale);
+        }
 
         // set page bounds
         if (this->selectedPage_ != nullptr)
@@ -1000,7 +1003,7 @@ void Notebook::performHorizontalLayout(const LayoutContext &ctx, bool animated)
         if (this->showLine_)
         {
             /// Increment for the line at the bottom
-            y += int(2 * ctx.scale);
+            y += static_cast<int>(2 * ctx.scale);
         }
 
         // set page bounds

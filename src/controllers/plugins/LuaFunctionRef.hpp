@@ -33,6 +33,7 @@ struct LuaFunctionRef {
             this->pfn = other.pfn;
         }
     }
+
     LuaFunctionRef(LuaFunctionRef &&) = default;
 
     LuaFunctionRef &operator=(const LuaFunctionRef &other)
