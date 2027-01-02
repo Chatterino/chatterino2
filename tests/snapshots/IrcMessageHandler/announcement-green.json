@@ -205,7 +205,7 @@
             "messageText": "green announcement",
             "searchText": "pajlada  pajlada: green announcement ",
             "timestamp": "2026-04-18T11:15:20Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "124"
             },

@@ -190,7 +190,7 @@
             "messageText": "Suspicious User: Restricted nerixyz: Kappa",
             "searchText": "Suspicious User: Restricted nerixyz: Kappa",
             "timestamp": "2024-05-14T12:31:47Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

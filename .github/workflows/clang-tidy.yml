@@ -32,10 +32,8 @@ jobs:
 
       - name: Install Qt6
         if: startsWith(matrix.qt-version, '6.')
-        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4.5.0
+        uses: Chatterino/install-qt-action@6800beba7ff5121e57b8f30de2d8cf6d7330af00 # v4.5.3
         with:
-          cache: true
-          cache-key-prefix: ${{ runner.os }}-QtCache-${{ matrix.qt-version }}-v2
           modules: qtimageformats
           version: ${{ matrix.qt-version }}
           dir: ${{ github.workspace }}/.qtinstall
