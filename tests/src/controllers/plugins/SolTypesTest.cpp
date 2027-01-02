@@ -4,7 +4,7 @@
 
 #ifdef CHATTERINO_HAVE_PLUGINS
 
-#    include "controllers/plugins/SolTypes.hpp"
+#    include "controllers/plugins/SolTypes.hpp"  // IWYU pragma: keep
 #    include "Test.hpp"
 
 // Test conversions of types from and into Lua.
