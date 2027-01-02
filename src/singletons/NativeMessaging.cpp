@@ -12,8 +12,10 @@
 #include "providers/twitch/TwitchIrcServer.hpp"
 #include "singletons/Paths.hpp"
 #include "singletons/Settings.hpp"
+#include "singletons/WindowManager.hpp"
 #include "util/IpcQueue.hpp"
 #include "util/PostToThread.hpp"
+#include "util/Twitch.hpp"
 #include "util/XDGDirectory.hpp"
 
 #include <QCoreApplication>
@@ -26,6 +28,7 @@
 #include <QSettings>
 #include <QStringBuilder>
 
+#include <cmath>
 #include <iostream>
 
 #ifdef Q_OS_WIN
@@ -257,6 +260,81 @@ std::optional<QString> parseCustomPath(QString path)
 }
 #endif
 
+std::optional<PopupRequest> parsePopupRequest(const QJsonObject &root)
+{
+    if (root["type"_L1].toString() != u"twitch"_s)
+    {
+        return std::nullopt;
+    }
+
+    PopupRequest request{
+        .channelName = root["name"_L1].toString(),
+        .parentWindowId = std::nullopt,
+        .bounds = std::nullopt,
+    };
+    // The name ends up in raw IRC commands, so it must be a plain login.
+    auto match = twitchUserNameRegexp().match(request.channelName);
+    if (!match.hasMatch() ||
+        match.capturedLength() != request.channelName.length())
+    {
+        return std::nullopt;
+    }
+
+    if (root.contains("parentWindowId"_L1))
+    {
+        request.parentWindowId = parseWindowId(root["parentWindowId"_L1]);
+        if (!request.parentWindowId)
+        {
+            return std::nullopt;
+        }
+    }
+
+    if (root.contains("bounds"_L1))
+    {
+        auto bounds = root["bounds"_L1].toObject();
+        QRect rect(bounds["x"_L1].toInt(), bounds["y"_L1].toInt(),
+                   bounds["width"_L1].toInt(), bounds["height"_L1].toInt());
+        if (rect.width() <= 0 || rect.height() <= 0)
+        {
+            return std::nullopt;
+        }
+        request.bounds = rect;
+    }
+
+    return request;
+}
+
+std::optional<unsigned long long> parseWindowId(const QJsonValue &value)
+{
+    unsigned long long id{};
+    if (value.isString())
+    {
+        bool ok{};
+        id = value.toString().toULongLong(&ok);
+        if (!ok)
+        {
+            return std::nullopt;
+        }
+    }
+    else if (value.isDouble())
+    {
+        // JSON numbers are doubles, which hold integers exactly up to 2^53.
+        auto number = value.toDouble();
+        if (number < 0 || number > 9007199254740992.0 ||
+            number != std::floor(number))
+        {
+            return std::nullopt;
+        }
+        id = static_cast<unsigned long long>(number);
+    }
+
+    if (id == 0)
+    {
+        return std::nullopt;
+    }
+    return id;
+}
+
 }  // namespace chatterino::nm::detail
 
 namespace chatterino {
@@ -448,6 +526,16 @@ void NativeMessagingServer::ReceiverThread::handleMessage(
         this->handleSync(root);
         return;
     }
+    if (action == "popup")
+    {
+        this->handlePopup(root);
+        return;
+    }
+    if (action == "close-popup")
+    {
+        this->handleClosePopup(root);
+        return;
+    }
 
     qCDebug(chatterinoNativeMessage) << "NM unknown action" << action;
 }
@@ -542,6 +630,62 @@ void NativeMessagingServer::ReceiverThread::handleSync(const QJsonObject &root)
         parent.syncChannels(twitch);
     });
 }
+
+// NOLINTBEGIN(readability-convert-member-functions-to-static)
+void NativeMessagingServer::ReceiverThread::handlePopup(const QJsonObject &root)
+{
+    // Structure:
+    // { action: 'popup', type: 'twitch', name: string,
+    //   parentWindowId?: string | number,
+    //   bounds?: { x: number, y: number, width: number, height: number } }
+    auto request = parsePopupRequest(root);
+    if (!request)
+    {
+        qCDebug(chatterinoNativeMessage) << "NM invalid popup";
+        return;
+    }
+
+#ifndef USEWINSDK
+    if (request->parentWindowId)
+    {
+        qCDebug(chatterinoNativeMessage)
+            << "NM embedding a popup is only supported on Windows";
+        return;
+    }
+#endif
+
+    postToThread([request = *std::move(request)] {
+        auto channel =
+            getApp()->getTwitch()->getOrAddChannel(request.channelName);
+        if (request.parentWindowId)
+        {
+            getApp()->getWindows()->embedSplit(*request.parentWindowId, channel,
+                                               request.bounds);
+        }
+        else
+        {
+            getApp()->getWindows()->openInPopup(channel);
+        }
+    });
+}
+
+void NativeMessagingServer::ReceiverThread::handleClosePopup(
+    const QJsonObject &root)
+{
+    // Structure:
+    // { action: 'close-popup', parentWindowId: string | number }
+    auto parentWindowId = parseWindowId(root["parentWindowId"_L1]);
+    if (!parentWindowId)
+    {
+        qCDebug(chatterinoNativeMessage) << "NM parentWindowId missing";
+        return;
+    }
+
+    postToThread([parentWindowId = *parentWindowId] {
+        getApp()->getWindows()->closeEmbeddedSplit(parentWindowId);
+    });
+}
+// NOLINTEND(readability-convert-member-functions-to-static)
 
 void NativeMessagingServer::syncChannels(const QJsonArray &twitchChannels)
 {

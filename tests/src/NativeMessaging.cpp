@@ -4,15 +4,18 @@
 
 #include "singletons/NativeMessaging.hpp"
 
+#include "common/Literals.hpp"
 #include "Test.hpp"
 #include "util/CombinePath.hpp"
 
 #include <QDir>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 
 using namespace chatterino;
+using namespace chatterino::literals;
 
 using namespace chatterino::nm::detail;
 
@@ -95,3 +98,87 @@ TEST(NativeMessaging, parseCustomPath)
 #    endif
 }
 #endif
+
+namespace {
+
+QJsonObject parseJson(const char *json)
+{
+    return QJsonDocument::fromJson(json).object();
+}
+
+}  // namespace
+
+TEST(NativeMessaging, parseWindowId)
+{
+    ASSERT_EQ(parseWindowId(QJsonValue(u"1234"_s)), 1234ULL);
+    ASSERT_EQ(parseWindowId(QJsonValue(1234)), 1234ULL);
+    ASSERT_EQ(parseWindowId(QJsonValue(u"18446744073709551615"_s)),
+              18446744073709551615ULL);
+
+    ASSERT_EQ(parseWindowId(QJsonValue()), std::nullopt);
+    ASSERT_EQ(parseWindowId(QJsonValue(u""_s)), std::nullopt);
+    ASSERT_EQ(parseWindowId(QJsonValue(u"0"_s)), std::nullopt);
+    ASSERT_EQ(parseWindowId(QJsonValue(u"12ab"_s)), std::nullopt);
+    ASSERT_EQ(parseWindowId(QJsonValue(-1)), std::nullopt);
+    ASSERT_EQ(parseWindowId(QJsonValue(1.5)), std::nullopt);
+    ASSERT_EQ(parseWindowId(QJsonValue(true)), std::nullopt);
+}
+
+TEST(NativeMessaging, parsePopupRequest)
+{
+    ASSERT_EQ(
+        parsePopupRequest(parseJson(R"({"type": "twitch", "name": "forsen"})")),
+        std::optional(PopupRequest{
+            .channelName = u"forsen"_s,
+            .parentWindowId = std::nullopt,
+            .bounds = std::nullopt,
+        }));
+
+    ASSERT_EQ(parsePopupRequest(parseJson(R"({
+        "type": "twitch",
+        "name": "forsen",
+        "parentWindowId": "1234",
+        "bounds": {"x": 10, "y": 20, "width": 300, "height": 400}
+    })")),
+              std::optional(PopupRequest{
+                  .channelName = u"forsen"_s,
+                  .parentWindowId = 1234ULL,
+                  .bounds = QRect(10, 20, 300, 400),
+              }));
+
+    // no channel, or not a Twitch channel
+    ASSERT_EQ(parsePopupRequest(parseJson(R"({"type": "twitch"})")),
+              std::nullopt);
+    ASSERT_EQ(parsePopupRequest(parseJson(R"({"type": "twitch", "name": ""})")),
+              std::nullopt);
+    ASSERT_EQ(parsePopupRequest(parseJson(R"({"name": "forsen"})")),
+              std::nullopt);
+
+    // the name is sent in raw IRC commands
+    ASSERT_EQ(parsePopupRequest(parseJson(
+                  R"({"type": "twitch", "name": "a\r\nPRIVMSG #b :c"})")),
+              std::nullopt);
+    ASSERT_EQ(parsePopupRequest(
+                  parseJson(R"({"type": "twitch", "name": "forsen\n"})")),
+              std::nullopt);
+    ASSERT_EQ(parsePopupRequest(
+                  parseJson(R"({"type": "twitch", "name": "for sen"})")),
+              std::nullopt);
+    ASSERT_EQ(
+        parsePopupRequest(parseJson(
+            R"({"type": "twitch", "name": "aaaaaaaaaaaaaaaaaaaaaaaaaa"})")),
+        std::nullopt);
+
+    // a parent or bounds that are given must be valid
+    ASSERT_EQ(
+        parsePopupRequest(parseJson(
+            R"({"type": "twitch", "name": "forsen", "parentWindowId": "x"})")),
+        std::nullopt);
+    ASSERT_EQ(parsePopupRequest(parseJson(R"({
+        "type": "twitch",
+        "name": "forsen",
+        "parentWindowId": 1234,
+        "bounds": {"x": 0, "y": 0, "width": 0, "height": 400}
+    })")),
+              std::nullopt);
+}
