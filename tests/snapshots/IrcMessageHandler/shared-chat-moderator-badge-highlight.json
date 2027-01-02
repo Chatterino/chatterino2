@@ -158,7 +158,7 @@
             "messageText": "I'm a mod in a shared channel",
             "searchText": "sickbyy  sickbyy: I'm a mod in a shared channel ",
             "timestamp": "2026-10-22T13:04:14Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [
