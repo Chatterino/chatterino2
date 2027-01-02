@@ -5,6 +5,7 @@
 #include "widgets/settingspages/ModerationPage.hpp"
 
 #include "Application.hpp"
+#include "common/QLogging.hpp"
 #include "controllers/logging/ChannelLoggingModel.hpp"
 #include "controllers/moderationactions/ModerationAction.hpp"
 #include "controllers/moderationactions/ModerationActionModel.hpp"
@@ -30,7 +31,12 @@
 
 namespace chatterino {
 
-qint64 dirSize(QString &dirPath)
+namespace {
+
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+const auto &LOG = chatterinoWidgetSettingsPage;
+
+qint64 dirSize(const QString &dirPath)
 {
     QDirIterator it(dirPath, QDirIterator::Subdirectories);
     qint64 size = 0;
@@ -47,9 +53,9 @@ qint64 dirSize(QString &dirPath)
 QString formatSize(qint64 size)
 {
     QStringList units = {"Bytes", "KB", "MB", "GB", "TB", "PB"};
-    int i;
+    int i = 0;
     double outputSize = size;
-    for (i = 0; i < units.size() - 1; i++)
+    for (; i < units.size() - 1; i++)
     {
         if (outputSize < 1024)
         {
@@ -60,17 +66,17 @@ QString formatSize(qint64 size)
     return QString("%0 %1").arg(outputSize, 0, 'f', 2).arg(units[i]);
 }
 
-QString fetchLogDirectorySize()
+/// Get the final log directory set by the setting, or, if it's unset, the default log directory
+QString getLogDir(const QString &setting)
 {
-    QString logsDirectoryPath = getSettings()->logPath.getValue().isEmpty()
-                                    ? getApp()->getPaths().messageLogDirectory
-                                    : getSettings()->logPath;
-
-    auto logsSize = dirSize(logsDirectoryPath);
-
-    return QString("Your logs currently take up %1 of space")
-        .arg(formatSize(logsSize));
+    if (setting.isEmpty())
+    {
+        return getApp()->getPaths().messageLogDirectory;
+    }
+    return setting;
 }
+
+}  // namespace
 
 ModerationPage::ModerationPage()
 {
@@ -94,11 +100,8 @@ ModerationPage::ModerationPage()
 
         // Logs (copied from LoggingMananger)
         getSettings()->logPath.connect(
-            [logsPathLabel, logExplanation](const QString &logPath,
-                                            auto) mutable {
-                QString pathOriginal =
-                    logPath.isEmpty() ? getApp()->getPaths().messageLogDirectory
-                                      : logPath;
+            [logsPathLabel, logExplanation](const QString &logPath) mutable {
+                QString pathOriginal = getLogDir(logPath);
 
                 QString pathShortened =
                     "Logs are saved at <a href=\"file:///" + pathOriginal +
@@ -121,46 +124,60 @@ ModerationPage::ModerationPage()
         auto selectDir = buttons.emplace<QPushButton>("Select log directory ");
         auto resetDir = buttons.emplace<QPushButton>("Reset");
 
+        auto *logsPathSizeLabel = logs.emplace<QLabel>().getElement();
+
+        // Show how big (size-wise) the logs are
+        auto onLogDirSizeLoaded =
+            [logsPathSizeLabel](const QFuture<QString> &fSizeString) {
+                logsPathSizeLabel->setText(fSizeString.result());
+            };
+
         getSettings()->logPath.connect(
-            [element = resetDir.getElement()](const QString &path) {
+            [element = resetDir.getElement(), logsPathSizeLabel,
+             onLogDirSizeLoaded](const QString &path) {
                 element->setEnabled(!path.isEmpty());
+                auto logDir = getLogDir(path);
+                logsPathSizeLabel->setText("Loading logging directory size...");
+
+                QtConcurrent::run([logDir] {
+                    qCDebug(LOG) << "Loading log dir size";
+                    const auto logsSize = dirSize(logDir);
+                    qCDebug(LOG) << "Loaded log dir size";
+
+                    return QString("Your logs currently take up %1 of space")
+                        .arg(formatSize(logsSize));
+                }).then(logsPathSizeLabel, onLogDirSizeLoaded);
             });
 
         buttons->addStretch();
 
-        // Show how big (size-wise) the logs are
-        auto logsPathSizeLabel = logs.emplace<QLabel>();
-        logsPathSizeLabel->setText(QtConcurrent::run([] {
-                                       return fetchLogDirectorySize();
-                                   }).result());
-
         // Select event
         QObject::connect(
-            selectDir.getElement(), &QPushButton::clicked, this,
-            [this, logsPathSizeLabel]() mutable {
-                auto dirName = QFileDialog::getExistingDirectory(this);
+            selectDir.getElement(), &QPushButton::clicked, this, [this]() {
+                QString oldLogPath = getLogDir(getSettings()->logPath);
 
-                getSettings()->logPath = dirName;
+                auto dirName = QFileDialog::getExistingDirectory(
+                    this, "Select the log path", oldLogPath);
 
-                // Refresh: Show how big (size-wise) the logs are
-                logsPathSizeLabel->setText(QtConcurrent::run([] {
-                                               return fetchLogDirectorySize();
-                                           }).result());
+                if (dirName.isEmpty())
+                {
+                    qCDebug(LOG) << "USER CLICKED CANCEL";
+                    // User clicked cancel
+                }
+                else
+                {
+                    qCDebug(LOG) << "USER SELECTED A DIR";
+                    getSettings()->logPath = dirName;
+                }
             });
 
         buttons->addSpacing(16);
 
         // Reset custom logpath
-        QObject::connect(
-            resetDir.getElement(), &QPushButton::clicked, this,
-            [logsPathSizeLabel]() mutable {
-                getSettings()->logPath = "";
-
-                // Refresh: Show how big (size-wise) the logs are
-                logsPathSizeLabel->setText(QtConcurrent::run([] {
-                                               return fetchLogDirectorySize();
-                                           }).result());
-            });
+        QObject::connect(resetDir.getElement(), &QPushButton::clicked, this,
+                         []() mutable {
+                             getSettings()->logPath.resetToDefaultValue();
+                         });
 
         auto logsTimestampFormatLayout =
             logs.emplace<QHBoxLayout>().withoutMargin();
@@ -238,7 +255,8 @@ ModerationPage::ModerationPage()
         auto label = modMode.emplace<QLabel>(
             "Moderation mode is enabled by clicking <img width='18' height='18' src=':/buttons/moderationDisabledDarkMode18x18.png'> in a channel that you moderate.<br><br>"
             "Moderation buttons can be bound to chat commands such as \"/ban {user.name}\", \"/timeout {user.name} 1000\", \"/w someusername !report {user.name} was bad in channel {channel.name}\" or any other custom text commands.<br>"
-            "For deleting messages use /delete {msg.id}.<br><br>"
+            "For deleting messages use /delete {msg.id}.<br>"
+            "For replying to messages use /replyto {msg.id} your text.<br><br>"
             "More information can be found <a href='https://wiki.chatterino.com/Moderation/#moderation-mode'>here</a>.");
         label->setOpenExternalLinks(true);
         label->setWordWrap(true);

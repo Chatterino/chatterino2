@@ -394,6 +394,7 @@ CommandController::CommandController(const Paths &paths)
     this->registerCommand("/raw", &commands::sendRawMessage);
 
     this->registerCommand("/reply", &commands::sendReply);
+    this->registerCommand("/replyto", &commands::sendReplyToID);
 
 #ifndef NDEBUG
     this->registerCommand("/fakemsg", &commands::injectFakeMessage);
@@ -537,7 +538,8 @@ CommandModel *CommandController::createModel(QObject *parent)
 }
 
 QString CommandController::execCommand(const QString &textNoEmoji,
-                                       ChannelPtr channel, bool dryRun)
+                                       ChannelPtr channel, bool dryRun,
+                                       const Message *message)
 {
     QString text =
         getApp()->getEmotes()->getEmojis()->replaceShortCodes(textNoEmoji);
@@ -556,7 +558,8 @@ QString CommandController::execCommand(const QString &textNoEmoji,
         if (it != this->userCommands_.end())
         {
             text = getApp()->getEmotes()->getEmojis()->replaceShortCodes(
-                this->execCustomCommand(words, it.value(), dryRun, channel));
+                this->execCustomCommand(words, it.value(), dryRun, channel,
+                                        message));
 
             words = text.split(' ', Qt::SkipEmptyParts);
 
@@ -605,7 +608,8 @@ QString CommandController::execCommand(const QString &textNoEmoji,
         const auto it = this->userCommands_.find(commandName);
         if (it != this->userCommands_.end())
         {
-            return this->execCustomCommand(words, it.value(), dryRun, channel);
+            return this->execCustomCommand(words, it.value(), dryRun, channel,
+                                           message);
         }
     }
 
