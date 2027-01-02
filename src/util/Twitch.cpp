@@ -9,6 +9,7 @@
 #include <QDesktopServices>
 #include <QUrl>
 
+#include <algorithm>
 #include <unordered_map>
 
 namespace chatterino {
@@ -74,6 +75,19 @@ QString cleanChannelName(const QString &dirtyChannelName)
     }
 
     return dirtyChannelName.toLower();
+}
+
+bool isIrcSafeChannelName(const QString &channelName)
+{
+    if (channelName.isEmpty())
+    {
+        return false;
+    }
+
+    return std::ranges::all_of(channelName, [](QChar c) {
+        return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z') ||
+               (c >= u'0' && c <= u'9') || c == u'_';
+    });
 }
 
 std::pair<ParsedUserName, ParsedUserID> parseUserNameOrID(const QString &input)

@@ -158,6 +158,12 @@ TwitchIrcServer::TwitchIrcServer()
         {
             return;
         }
+        if (!isIrcSafeChannelName(message))
+        {
+            qCWarning(chatterinoTwitch)
+                << "Not joining channel with unsafe name" << message;
+            return;
+        }
         this->readConnection_->sendRaw("JOIN #" + message);
     };
     this->joinBucket_.reset(new RatelimitBucket(
@@ -787,6 +793,13 @@ void TwitchIrcServer::onMessageSendRequested(
     }
     else
     {
+        if (!isIrcSafeChannelName(channel->getName()))
+        {
+            qCWarning(chatterinoTwitch)
+                << "Not sending to channel with unsafe name"
+                << channel->getName();
+            return;
+        }
         this->sendMessage(channel->getName(), message);
     }
 
@@ -811,6 +824,13 @@ void TwitchIrcServer::onReplySendRequested(
     }
     else
     {
+        if (!isIrcSafeChannelName(channel->getName()))
+        {
+            qCWarning(chatterinoTwitch)
+                << "Not sending to channel with unsafe name"
+                << channel->getName();
+            return;
+        }
         this->sendRawMessage("@reply-parent-msg-id=" + replyId + " PRIVMSG #" +
                              channel->getName() + " :" + message);
     }
@@ -1159,6 +1179,12 @@ void TwitchIrcServer::disconnect()
 void TwitchIrcServer::sendMessage(const QString &channelName,
                                   const QString &message)
 {
+    if (!isIrcSafeChannelName(channelName))
+    {
+        qCWarning(chatterinoTwitch)
+            << "Not sending to channel with unsafe name" << channelName;
+        return;
+    }
     this->sendRawMessage("PRIVMSG #" + channelName + " :" + message);
 }
 
@@ -1202,7 +1228,8 @@ ChannelPtr TwitchIrcServer::getOrAddChannel(const QString &dirtyChannelName)
             if (this->readConnection_)
             {
                 // HACK(mm2pl): This prevents custom invalid twitch channels used by plugins from being joined
-                if (!channelName.startsWith("/"))
+                if (!channelName.startsWith("/") &&
+                    isIrcSafeChannelName(channelName))
                 {
                     this->readConnection_->sendRaw("PART #" + channelName);
                 }
