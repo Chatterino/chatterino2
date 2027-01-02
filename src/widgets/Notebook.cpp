@@ -1545,22 +1545,35 @@ SplitNotebook::SplitNotebook(Window *parent)
     this->signalHolder_.managedConnect(
         getApp()->getWindows()->scrollToMessageSignal,
         [this](const MessagePtr &message) {
+            auto scrollInContainer = [&message](SplitContainer *sc) {
+                for (auto *split : sc->getSplits())
+                {
+                    auto type = split->getChannel()->getType();
+                    if (type != Channel::Type::TwitchMentions &&
+                        type != Channel::Type::TwitchAutomod)
+                    {
+                        if (split->getChannelView().scrollToMessage(message))
+                        {
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            };
+
+            auto *selected = this->getSelectedPage();
+            if (selected && scrollInContainer(selected))
+            {
+                return;
+            }
+
             for (auto &&item : this->items())
             {
                 if (auto *sc = dynamic_cast<SplitContainer *>(item.page))
                 {
-                    for (auto *split : sc->getSplits())
+                    if (scrollInContainer(sc))
                     {
-                        auto type = split->getChannel()->getType();
-                        if (type != Channel::Type::TwitchMentions &&
-                            type != Channel::Type::TwitchAutomod)
-                        {
-                            if (split->getChannelView().scrollToMessage(
-                                    message))
-                            {
-                                return;
-                            }
-                        }
+                        return;
                     }
                 }
             }
