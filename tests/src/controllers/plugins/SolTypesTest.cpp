@@ -7,6 +7,10 @@
 #    include "controllers/plugins/SolTypes.hpp"  // IWYU pragma: keep
 #    include "Test.hpp"
 
+#    include <QJsonArray>
+#    include <QJsonObject>
+#    include <QJsonValue>
+
 // Test conversions of types from and into Lua.
 
 namespace chatterino::lua {
