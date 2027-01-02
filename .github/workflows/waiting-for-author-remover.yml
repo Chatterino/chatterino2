@@ -5,8 +5,8 @@ on:
     types:
       - synchronize
     branches:
-      - 'master'
-    
+      - "master"
+
   issue_comment:
     types: [created, edited]
 
