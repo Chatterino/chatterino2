@@ -118,5 +118,6 @@ Zhynks | https://github.com/karigah | :/avatars/zhynks.png
 aelthorn | https://github.com/wspyams | :/avatars/aelthorn.png
 Janzezno | https://github.com/janzezno | :/avatars/janzezno.png
 SrVariable | https://github.com/SrVariable | :/avatars/srvariable.jpg
+Scarya | https://github.com/Scarya-DEV |
 
 # Add yourself to the list above this comment
