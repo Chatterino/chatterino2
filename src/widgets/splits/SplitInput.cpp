@@ -508,8 +508,14 @@ void SplitInput::updateEmoteButton()
 {
     auto scale = this->scale();
 
+#ifdef Q_OS_MACOS
+    // Avoid clipping emote button hover effect on rounded macOS corners
     this->ui_.rightBox->setContentsMargins(0, 0, int(6 * scale),
                                            int(5 * scale));
+#else
+    this->ui_.rightBox->setContentsMargins(0, 0, int(2 * scale),
+                                           int(2 * scale));
+#endif
     this->ui_.emoteButton->setFixedHeight(int(18 * scale));
     // Make button slightly wider so it's easier to click
     this->ui_.emoteButton->setFixedWidth(int(24 * scale));
