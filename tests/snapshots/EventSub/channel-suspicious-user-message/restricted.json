@@ -187,7 +187,7 @@
             "messageText": "Suspicious User: Restricted nerixyz: FeelsDankMan",
             "searchText": "Suspicious User: Restricted nerixyz: FeelsDankMan",
             "timestamp": "2024-05-14T12:31:47Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

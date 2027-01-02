@@ -153,7 +153,7 @@
                     "type": "TwitchModerationElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -228,7 +228,7 @@
             },
             "searchText": "nerixyz  nerixyz: reward 1 Redeemed my reward 1",
             "timestamp": "2024-09-18T12:35:38Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "27"
             },

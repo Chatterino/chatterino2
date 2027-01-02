@@ -398,10 +398,14 @@ void SettingsDialog::showDialog(QWidget *parent,
 
 void SettingsDialog::refresh()
 {
-    // Updates tabs.
+    // Refreshes any tab that has already been initialized
     for (auto *tab : this->tabs_)
     {
-        tab->page()->onShow();
+        auto *page = tab->getPage();
+        if (page != nullptr)
+        {
+            page->onShow();
+        }
     }
 }
 

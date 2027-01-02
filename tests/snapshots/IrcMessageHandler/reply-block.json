@@ -115,7 +115,7 @@
                     "type": "TwitchModerationElement"
                 },
                 {
-                    "color": "#ffff0000",
+                    "color": "username:#ffff0000",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -168,7 +168,7 @@
             "messageText": "reply",
             "searchText": "nerixyz  nerixyz: reply ",
             "timestamp": "2024-09-18T20:47:54Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "27"
             },

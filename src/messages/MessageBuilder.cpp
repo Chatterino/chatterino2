@@ -969,7 +969,7 @@ MessageBuilder::MessageBuilder(TimeoutMessageTag, const QString &username,
     this->message().flags.set(MessageFlag::Timeout);
     this->message().flags.set(MessageFlag::ModerationAction);
     this->message().flags.set(MessageFlag::DoNotTriggerNotification);
-    this->message().timeoutUser = username;
+    this->message().targetUser = username;
 
     this->emplaceSystemTextAndUpdate(text, fullText);
     this->message().messageText = fullText;
@@ -1522,7 +1522,7 @@ MessagePtr MessageBuilder::makeDeletionMessageFromIRC(
         .emplace<TextElement>(deletedMessageText, MessageElementFlag::Text,
                               MessageColor::Text)
         ->setLink({Link::JumpToMessage, originalMessage->id});
-    builder.message().timeoutUser = "msg:" + originalMessage->id;
+    builder.message().targetUser = "msg:" + originalMessage->id;
 
     const auto deletionText =
         QString("A message from %1 was deleted: %2")
@@ -1699,7 +1699,7 @@ MessagePtrMut MessageBuilder::makeClearChatMessage(const QDateTime &now,
                                         MessageColor::System);
         messageText = actor + ' ';
         builder.emplaceSystemTextAndUpdate("cleared the chat.", messageText);
-        builder->timeoutUser = actor;
+        builder->targetUser = actor;
     }
 
     if (count > 1)
@@ -1839,7 +1839,8 @@ std::pair<MessagePtrMut, HighlightAlert> MessageBuilder::makeIrcMessage(
 
     if (args.isAction)
     {
-        builder.textColor_ = builder.message_->usernameColor;
+        builder.textColor_ =
+            MessageColor::username(builder.message_->usernameColor);
         builder->flags.set(MessageFlag::Action);
     }
 
@@ -2628,14 +2629,15 @@ void MessageBuilder::parseThread(const QString &messageContent,
         this->emplace<TextElement>(
                 "@" + usernameText +
                     (threadRoot->flags.has(MessageFlag::Action) ? "" : ":"),
-                MessageElementFlag::RepliedMessage, threadRoot->usernameColor,
+                MessageElementFlag::RepliedMessage,
+                MessageColor::username(threadRoot->usernameColor),
                 FontStyle::ChatMediumSmall)
             ->setLink({Link::UserInfo, threadRoot->displayName});
 
         MessageColor color = MessageColor::Text;
         if (threadRoot->flags.has(MessageFlag::Action))
         {
-            color = threadRoot->usernameColor;
+            color = MessageColor::username(threadRoot->usernameColor);
         }
         this->emplace<SingleLineTextElement>(
                 threadRoot->messageText,
@@ -2786,7 +2788,7 @@ void MessageBuilder::appendUsername(Communi::TagsRef tags,
     {
         // Sender username
         this->emplace<TextElement>(usernameText, MessageElementFlag::Username,
-                                   this->usernameColor_,
+                                   MessageColor::username(this->usernameColor_),
                                    FontStyle::ChatMediumBold)
             ->setLink({Link::UserWhisper, this->message().displayName});
 
@@ -2797,8 +2799,9 @@ void MessageBuilder::appendUsername(Communi::TagsRef tags,
                                    MessageColor::System, FontStyle::ChatMedium);
 
         QColor selfColor = currentUser->color();
-        MessageColor selfMsgColor =
-            selfColor.isValid() ? selfColor : MessageColor::System;
+        MessageColor selfMsgColor = selfColor.isValid()
+                                        ? MessageColor::username(selfColor)
+                                        : MessageColor::System;
 
         // Your own username
         this->emplace<TextElement>(currentUser->getUserName() + ":",
@@ -2813,7 +2816,7 @@ void MessageBuilder::appendUsername(Communi::TagsRef tags,
         }
 
         this->emplace<TextElement>(usernameText, MessageElementFlag::Username,
-                                   this->usernameColor_,
+                                   MessageColor::username(this->usernameColor_),
                                    FontStyle::ChatMediumBold)
             ->setLink({Link::UserInfo, this->message().displayName});
     }

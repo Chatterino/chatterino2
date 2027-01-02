@@ -45,7 +45,7 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "MentionElement",
-                    "userColor": "#ffcc44ff",
+                    "userColor": "username:#ffcc44ff",
                     "userLoginName": "pajlada",
                     "words": [
                         "pajlada"
@@ -83,7 +83,7 @@
                     "tooltip": "",
                     "trailingSpace": false,
                     "type": "MentionElement",
-                    "userColor": "#ffff00ff",
+                    "userColor": "username:#ffff00ff",
                     "userLoginName": "rustafur",
                     "words": [
                         "rustafur"
@@ -116,7 +116,7 @@
             "messageText": "pajlada gifted a Tier 1 sub to rustafur!",
             "searchText": "pajlada gifted a Tier 1 sub to rustafur!",
             "timestamp": "",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

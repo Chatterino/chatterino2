@@ -45,7 +45,7 @@
                     "tooltip": "",
                     "trailingSpace": true,
                     "type": "MentionElement",
-                    "userColor": "#ffff7f50",
+                    "userColor": "username:#ffff7f50",
                     "userLoginName": "jcrouzer",
                     "words": [
                         "JCRouzer"
@@ -84,7 +84,7 @@
             "messageText": "JCRouzer has been a moderator for 18 months!",
             "searchText": "JCRouzer has been a moderator for 18 months!",
             "timestamp": "",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

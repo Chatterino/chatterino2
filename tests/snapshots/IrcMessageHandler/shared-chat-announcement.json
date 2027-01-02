@@ -193,7 +193,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ffdaa520",
+                    "color": "username:#ffdaa520",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -253,7 +253,7 @@
             "messageText": "hi this is an announcement from 1",
             "searchText": "lahoooo  lahoooo: hi this is an announcement from 1 ",
             "timestamp": "2024-09-12T05:19:38Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
             },
             "twitchBadges": [

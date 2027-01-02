@@ -78,7 +78,7 @@
                     "type": "BadgeElement"
                 },
                 {
-                    "color": "#ffeba2c0",
+                    "color": "username:#ffeba2c0",
                     "flags": "Username",
                     "link": {
                         "type": "UserInfo",
@@ -136,7 +136,7 @@
             "messageText": "Kappa",
             "searchText": "jammehcow  jammehcow: Kappa ",
             "timestamp": "2022-09-03T10:31:33Z",
-            "timeoutUser": "",
+            "targetUser": "",
             "twitchBadgeInfos": {
                 "subscriber": "17"
             },
