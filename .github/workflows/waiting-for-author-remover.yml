@@ -1,0 +1,91 @@
+name: Remove Waiting for Author label
+
+on:
+  pull_request_target:
+    types:
+      - synchronize
+    branches:
+      - "master"
+
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  remove-label:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check author and remove label
+        if: github.repository == 'Chatterino/chatterino2'
+        uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
+        with:
+          script: |
+            const labelName = 'Waiting for author';
+
+            const { owner, repo } = context.repo;
+            const actor = context.actor.toLowerCase();
+
+            let pr;
+
+            if (context.eventName === 'pull_request_target' || context.eventName === 'pull_request') {
+              // A new commit was pushed to the PR
+              pr = context.payload.pull_request;
+
+            } else if (context.eventName === 'issue_comment') {
+              // Only process comments on pull requests
+              if (!context.payload.issue.pull_request) {
+                core.info('Comment is not on a pull request.');
+                return;
+              }
+
+              // Fetch PR details to identify its author
+              const response = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: context.payload.issue.number
+              });
+
+              pr = response.data;
+            }
+
+            const author = pr.user.login.toLowerCase();
+
+            // Only the PR author can remove the label
+            if (actor !== author) {
+              core.info(
+                `Actor ${actor} is not the PR author ${author}. Skipping.`
+              );
+              return;
+            }
+
+            // Check whether the label is currently present
+            const { data: labels } = await github.rest.issues.listLabelsOnIssue({
+              owner,
+              repo,
+              issue_number: pr.number
+            });
+
+            const hasLabel = labels.some(
+              label => label.name.toLowerCase() === labelName.toLowerCase()
+            );
+
+            if (!hasLabel) {
+              core.info(`Label "${labelName}" is not present.`);
+              return;
+            }
+
+            // Remove the label
+            await github.rest.issues.removeLabel({
+              owner,
+              repo,
+              issue_number: pr.number,
+              name: labelName
+            });
+
+            core.info(
+              `Removed "${labelName}" from PR #${pr.number}.`
+            );

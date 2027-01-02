@@ -44,6 +44,29 @@ public:
     mock::EmptyLogging logging;
 };
 
+class MockApplication : public mock::BaseApplication
+{
+public:
+    AccountController *getAccounts() override
+    {
+        return &this->accounts;
+    }
+
+    ITwitchIrcServer *getTwitch() override
+    {
+        return &this->twitch;
+    }
+
+    ILogging *getChatLogger() override
+    {
+        return &this->logging;
+    }
+
+    AccountController accounts;
+    mock::MockTwitchIrcServer twitch;
+    mock::EmptyLogging logging;
+};
+
 }  // namespace
 
 TEST(TwitchChannel, LiveUpdateGrouping)
@@ -79,6 +102,15 @@ TEST(TwitchChannel, LiveUpdateGrouping)
     // Updates more than five seconds apart start a new group.
     addEmote("FourthEmote", nextDay.addSecs(10));
     EXPECT_EQ(channel->countMessages(), 3);
+}
+
+TEST(TwitchChannel, NameOptions)
+{
+    MockApplication app;
+    auto channel = std::make_shared<TwitchChannel>("testchannel");
+    ASSERT_EQ(channel->getName(), "testchannel");
+    ASSERT_EQ(channel->getDisplayName(), "testchannel");
+    ASSERT_EQ(channel->getLocalizedName(), "testchannel");
 }
 
 }  // namespace chatterino

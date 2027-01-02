@@ -3,16 +3,22 @@ cmake_policy(SET CMP0087 NEW) # evaluates generator expressions in `install(CODE
 cmake_policy(SET CMP0091 NEW) # select MSVC runtime library through `CMAKE_MSVC_RUNTIME_LIBRARY`
 
 list(APPEND CMAKE_MODULE_PATH
-    "${CMAKE_SOURCE_DIR}/cmake"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cmake"
+    )
+# Top-level CMake modules (for BoostCertify).
+list(APPEND CMAKE_MODULE_PATH
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../cmake"
     )
 
 project(twitch-eventsub-ws VERSION 0.1.0)
 
 # Find boost on the system
-find_package(Boost REQUIRED CONFIG OPTIONAL_COMPONENTS json)
+find_package(Boost REQUIRED CONFIG OPTIONAL_COMPONENTS json charconv)
 
 # Find OpenSSL on the system
 find_package(OpenSSL REQUIRED)
+
+find_package(BoostCertify REQUIRED)
 
 option(BUILD_WITH_QT6 "Build with Qt6" On)
 option(FORCE_JSON_GENERATION "Make sure JSON implementations are generated at build time" Off)
@@ -26,7 +32,7 @@ endif()
 find_package(Qt${MAJOR_QT_VERSION} REQUIRED COMPONENTS Core)
 find_package(Python3 COMPONENTS Interpreter)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 include(cmake/GenerateJson.cmake)

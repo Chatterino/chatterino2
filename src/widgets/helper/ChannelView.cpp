@@ -2165,6 +2165,10 @@ bool ChannelView::event(QEvent *event)
             return this->gestureEvent(gestureEvent);
         }
     }
+    else if (event->type() == QEvent::DevicePixelRatioChange)
+    {
+        this->queueLayout(true);
+    }
 
     return BaseWidget::event(event);
 }
