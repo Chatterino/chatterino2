@@ -145,10 +145,6 @@ protected:
     // the user's setting is set to Prevent, and the given text goes beyond the Twitch message length limit
     bool shouldPreventInput(const QString &text) const;
 
-    int marginForTheme() const;
-
-    void applyOuterMargin();
-
     int replyMessageWidth() const;
 
     Split *const split_;
@@ -171,6 +167,7 @@ protected:
         // input widgets
         QWidget *inputWrapper;
         QHBoxLayout *inputHbox;
+        QVBoxLayout *rightBox;
         ResizingTextEdit *textEdit;
         QLabel *textEditLength;
         LabelButton *sendButton;
