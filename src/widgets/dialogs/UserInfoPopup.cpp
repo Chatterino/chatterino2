@@ -105,7 +105,7 @@ bool checkMessageUserName(const QString &userName, MessagePtr message)
                               userName, Qt::CaseInsensitive) == 0;
 
     bool isModAction =
-        message->timeoutUser.compare(userName, Qt::CaseInsensitive) == 0;
+        message->targetUser.compare(userName, Qt::CaseInsensitive) == 0;
     bool isSelectedUser =
         message->loginName.compare(userName, Qt::CaseInsensitive) == 0;
 
@@ -770,8 +770,8 @@ void UserInfoPopup::installEvents()
 
                 for (int i = 0; i < static_cast<int>(vector.size()); i++)
                 {
-                    if (this->userName_ ==
-                        vector[static_cast<size_t>(i)].getPattern())
+                    const auto &user = vector[static_cast<size_t>(i)];
+                    if (!user.isRegex() && user.isMatch(this->userName_))
                     {
                         getSettings()->blacklistedUsers.removeAt(i);
                         i--;
@@ -1066,7 +1066,7 @@ void UserInfoPopup::updateUserData()
         const auto &vector = getSettings()->blacklistedUsers.raw();
         for (const auto &blockedUser : vector)
         {
-            if (this->userName_ == blockedUser.getPattern())
+            if (!blockedUser.isRegex() && blockedUser.isMatch(this->userName_))
             {
                 isIgnoringHighlights = true;
                 break;
