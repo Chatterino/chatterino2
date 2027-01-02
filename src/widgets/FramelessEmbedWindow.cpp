@@ -7,6 +7,7 @@
 #include "Application.hpp"
 #include "common/Args.hpp"
 #include "providers/twitch/TwitchIrcServer.hpp"
+#include "util/Twitch.hpp"
 #include "widgets/splits/Split.hpp"
 
 #include <QApplication>
@@ -26,6 +27,9 @@ FramelessEmbedWindow::FramelessEmbedWindow()
     this->split_ = new Split((QWidget *)nullptr);
     auto *layout = new QHBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
+    // The window we're embedded in decides our size. Without this, the split's
+    // minimum width (e.g. a long stream title) would become the window's.
+    this->split_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     layout->addWidget(this->split_);
 
     this->getLayoutContainer()->setLayout(layout);
@@ -53,8 +57,14 @@ bool FramelessEmbedWindow::nativeEvent(const QByteArray &eventType,
             {
                 auto channelName = root.value("channel-name").toString();
 
-                this->split_->setChannel(
-                    getApp()->getTwitch()->getOrAddChannel(channelName));
+                // The name ends up in raw IRC commands.
+                auto match = twitchUserNameRegexp().match(channelName);
+                if (match.hasMatch() &&
+                    match.capturedLength() == channelName.length())
+                {
+                    this->split_->setChannel(
+                        getApp()->getTwitch()->getOrAddChannel(channelName));
+                }
             }
         }
     }
