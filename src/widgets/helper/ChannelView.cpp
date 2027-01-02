@@ -3378,10 +3378,10 @@ bool ChannelView::mayContainMessage(const MessagePtr &message)
         case Channel::Type::TwitchEnd:  // TODO: not used?
         case Channel::Type::None:       // Unspecific
         case Channel::Type::Misc:       // Unspecific
+        case Channel::Type::Plugin:     // Unspecific (could be stricter?)
             return true;
-        default:
-            return true;  // unreachable
     }
+    return true;  // unreachable
 }
 
 void ChannelView::handleLinkClick(QMouseEvent *event, const Link &link,

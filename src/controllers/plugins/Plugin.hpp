@@ -19,6 +19,7 @@
 #    include <sol/forward.hpp>
 
 #    include <cassert>
+#    include <map>
 #    include <memory>
 #    include <optional>
 #    include <unordered_map>
@@ -32,6 +33,7 @@ class QTimer;
 
 namespace chatterino::lua::api {
 enum class LogLevel;
+class ChannelProvider;
 }  // namespace chatterino::lua::api
 
 namespace chatterino::lua {
@@ -66,18 +68,7 @@ public:
     PluginMeta meta;
 
     Plugin(QString id, lua_State *state, PluginMeta meta,
-           const QDir &loadDirectory)
-        : id(std::move(id))
-        , meta(std::move(meta))
-        , loadDirectory_(loadDirectory)
-        , state_(state)
-        , selfRef_(this)
-    {
-        // The PluginMeta here must be valid, otherwise it should be initialized
-        // as an UnloadedPlugin
-        assert(this->meta.isValid());
-        assert(this->state_ != nullptr);
-    }
+           const QDir &loadDirectory);
 
     ~Plugin();
 
@@ -126,6 +117,14 @@ public:
 
     lua::SignalCallback createCallback(sol::main_protected_function pfn);
 
+    // Using std::map to make the order deterministic in the UI.
+    using ChannelProviderMap =
+        std::map<QString, std::shared_ptr<lua::api::ChannelProvider>>;
+
+    const ChannelProviderMap &channelProviders() const;
+
+    void clearChannelProviders();
+
     /**
      * If the plugin crashes while evaluating the main file, this function will return the error
      */
@@ -142,6 +141,9 @@ public:
     bool hasFSPermissionFor(bool write, const QString &path);
     bool hasHTTPPermissionFor(const QUrl &url);
     bool hasNetworkPermission() const;
+
+    bool registerChannelProvider(
+        std::shared_ptr<lua::api::ChannelProvider> provider);
 
     void log(lua_State *L, lua::api::LogLevel level, QDebug stream,
              const sol::variadic_args &args);
@@ -170,6 +172,9 @@ private:
     std::unordered_map<QString, sol::protected_function> ownedCommands;
     std::vector<QTimer *> activeTimeouts;
     int lastTimerId = 0;
+
+    /// Provider ID -> provider
+    ChannelProviderMap channelProviders_;
 
     friend class PluginController;
     friend class PluginControllerAccess;  // this is for tests
