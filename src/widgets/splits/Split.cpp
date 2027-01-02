@@ -120,8 +120,6 @@ Split::Split(QWidget *parent)
     this->vbox_->setSpacing(0);
     this->vbox_->setContentsMargins(0, 0, 0, 0);
 
-    this->vbox_->setContentsMargins(0, 0, 0, 0);
-
     auto *contentLayout = new QVBoxLayout();
     contentLayout->setSpacing(0);
     contentLayout->setContentsMargins(1, 1, 1, 0);
