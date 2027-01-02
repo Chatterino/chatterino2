@@ -2,7 +2,11 @@ name: Remove Waiting for Author label
 
 on:
   pull_request_target:
-    types: [synchronize]
+    types:
+      - synchronize
+    branches:
+      - 'master'
+    
   issue_comment:
     types: [created, edited]
 
@@ -16,6 +20,7 @@ jobs:
 
     steps:
       - name: Check author and remove label
+        if: github.repository == 'Chatterino/chatterino2'
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7.1.0
         with:
           script: |
